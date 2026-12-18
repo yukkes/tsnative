@@ -70,3 +70,19 @@ func Write(o, key, v Value) Value {
 	}
 	return v
 }
+
+// ArrayAt uses relative offsets and treats a missing element as undefined.
+func ArrayAt(a, offset Value) Value {
+	i := math.Trunc(ToNumber(offset).number)
+	if math.IsNaN(i) {
+		i = 0
+	}
+	size := float64(a.array.Length())
+	if i < 0 {
+		i += size
+	}
+	if i < 0 || i >= size {
+		return Undefined
+	}
+	return a.array.Get(uint32(i)).Value
+}

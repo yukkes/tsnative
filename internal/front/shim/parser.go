@@ -106,6 +106,9 @@ func RawTemplate(n *Node) *Node {
 
 const (
 	Numeric         = ast.KindNumericLiteral
+	Regexp          = ast.KindRegularExpressionLiteral
+	Conditional     = ast.KindConditionalExpression
+	Bang            = ast.KindExclamationToken
 	Prefix          = ast.KindPrefixUnaryExpression
 	Minus           = ast.KindMinusToken
 	Plus            = ast.KindPlusToken

@@ -63,6 +63,7 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 }
 
 type closure struct {
+	intrinsic      ir.Builtin
 	home           *class
 	bound, lexical *value
 	prefix         []value

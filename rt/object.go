@@ -7,6 +7,7 @@ import (
 
 // Object keeps aliases on one shared set of own properties.
 type Object struct {
+	re      *regexpState
 	entries []mapEntry
 	order   []string
 	keys    map[string]int

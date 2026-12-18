@@ -48,8 +48,10 @@ type value struct {
 	fields          map[string]value
 	array, isString bool
 	isMap           bool
+	regexp          bool
 }
 type compiler struct {
+	intrinsics map[ir.Builtin]value
 	receiver   *value
 	home       *class
 	jobs       []job
@@ -133,6 +135,16 @@ func method(call *shim.Node, receiver, name string) bool {
 func (c *compiler) expr(n *shim.Node) (value, error) {
 	x := shim.Unwrap(n)
 	switch x.Kind {
+	case shim.Conditional:
+		b := x.AsConditionalExpression()
+		test, e := c.condition(b.Condition)
+		if e != nil {
+			return value{}, e
+		}
+		if test {
+			return c.expr(b.WhenTrue)
+		}
+		return c.expr(b.WhenFalse)
 	case shim.This:
 		if c.receiver != nil {
 			return *c.receiver, nil
@@ -184,6 +196,8 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		return out, nil
 	case shim.PlainTemplate, shim.String:
 		return c.textValue(x, x.Text()), nil
+	case shim.Regexp:
+		return c.regexpLiteral(x)
 	case shim.Numeric:
 		return c.apply(x, ir.ToNumber, c.textValue(x, x.Text())), nil
 	case shim.Assertion:
@@ -218,6 +232,16 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		u := x.AsPrefixUnaryExpression()
 		if u.Operator == shim.Increment {
 			return c.increment(x, u.Operand, false)
+		}
+		if u.Operator == shim.Bang {
+			b, e := c.condition(u.Operand)
+			if e != nil {
+				return value{}, e
+			}
+			if b {
+				return c.apply(x, ir.FalseValue), nil
+			}
+			return c.apply(x, ir.TrueValue), nil
 		}
 		if u.Operator == shim.Minus {
 			v, e := c.expr(u.Operand)
@@ -258,7 +282,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if o.fields == nil || o.array || o.isMap || o.namespace {
+		if o.fields == nil || o.array || o.isMap || o.regexp || o.namespace {
 			break
 		}
 		key := target.Name().Text()
@@ -321,6 +345,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
+		if v, ok := c.prototypeFunction(x); ok {
+			return v, nil
+		}
 		if x.Name().Kind != shim.Identifier {
 			break
 		}
@@ -334,6 +361,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		key := x.Name().Text()
 		if x.QuestionDotToken() != nil && o.array {
 			break
+		}
+		if key == "lastIndex" && o.regexp {
+			return c.apply(x, ir.RegexpIndex, o), nil
 		}
 		if key == "size" && o.isMap {
 			return c.apply(x, ir.MapSize, o), nil
@@ -355,7 +385,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			key, ok := assignmentKey(left, o.array)
-			if !ok || o.isMap || o.namespace || o.fields == nil || key == "__proto__" {
+			if !ok || o.isMap || o.regexp || o.namespace || o.fields == nil || key == "__proto__" {
 				break
 			}
 			v, e := c.expr(b.Right)

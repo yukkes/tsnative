@@ -6,18 +6,23 @@ CGO disabled, GOWORK off, -trimpath and -buildvcs=false.
 
 ## Core
 
-[GitHub Actions run 50409505305](https://github.com/yukkes/tsnative/actions/runs/50409505305)
-verified 1329a80. All [30 native cases](native-core.tsv) matched archived
+[GitHub Actions run 50409945665](https://github.com/yukkes/tsnative/actions/runs/50409945665)
+verified 94c6b61. All [30 native cases](native-core.tsv) matched archived
 stdout and passed independent comparisons with Node. Both static ELF
 checks passed. No optimized-mode or general TypeScript parity is implied.
 
 ## Historical sample
 
-The [per-ID results](historical.tsv) contain 28 exact native
-matches, 356 located compiler rejections and no missing cases, timeouts,
-crashes or mismatches among the programs that built. All 20 matches from c76c956 remain green.
-Eight additional cases match, covering templates, enum lookup, re-exports,
-a cyclic import, Map initialization and three object cases.
+The [per-ID results](historical.tsv) contain 31 exact archived matches,
+352 located compiler rejections and one stdout mismatch. All 28 matches
+from 94c6b61 remain green. There were no missing cases, timeouts or crashes.
+
+For `objects/spread-keyorder-narrow`, the archive expects `a,b,c` and
+`c,b,a`. Executing its input.ts with Node 24.22.3 and the native compiler
+independently produced `extra,a,b,c` and `c,b,extra,a`. The narrower
+return type does not delete the enumerable own property copied by spread.
+The score retains the mismatch against the pinned archive.
+
 This comparison uses archived stdout, empty stderr and exit 0. It does
 not execute the archived JavaScript, adapters or Go snapshots. The same
 offline key adapter as the core suite is enabled. The script verifies
@@ -51,14 +56,16 @@ From the TypeScript root, the following command exited 1.
 ```
 
 ```text
-src/compiler/core.ts:1066:97: unsupported expression
+src/compiler/debug.ts:113:1: unsupported statement: export
 ```
 
 The namespace import now resolves through the .js specifier and star
 re-exports. Shorthand object parameters and delayed reads through named
 imports in cycles are supported. The compiler handles empty Maps and literal
-entry pairs with scalar values. Initialization stops at the conditional
-expression testing Array.prototype.at. The pinned conformance tree
+entry pairs with scalar values. The Array.prototype.at feature test, the
+hasOwnProperty alias and the regular expression literal in core.ts now
+compile. Namespace imports can resolve after initialization in a cycle.
+The next unsupported construct is the exported Debug namespace declaration. The pinned conformance tree
 contains 5,907 .ts and .tsx files. All 5,907 comparisons remain unrun.
 There is no candidate executable for library-layout verification.
 

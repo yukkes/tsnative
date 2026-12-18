@@ -323,3 +323,78 @@ func TestMapEntries(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestConditionalAt(t *testing.T) {
+	src := `const pick=!!(Array.prototype as any).at ? (a:number[],n:number)=>a?.at(n) : ()=>99;let i=0;const a=[1,,3];console.log(pick(a,-1),pick(a,-2),a.at(0.9),a.at(-4),false?i++:7,i)`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "3 undefined 1 undefined 7 0\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestPrototypeFunctions(t *testing.T) {
+	src := `const own=Object.prototype.hasOwnProperty;const at=Array.prototype.at;const o={a:undefined};console.log(own.call(o,"a"),own.call(o,"b"),own===Object.prototype.hasOwnProperty,at.call([2,4],-1))`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "true false true 4\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestRegexpState(t *testing.T) {
+	src := `const r=/[^a-z\u0130]+/g; const q=r; console.log(r.test("a😀bİZ"),q.lastIndex,q.test("a😀bİZ"),r.lastIndex,r.test("a😀bİZ"),q.lastIndex)`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "true 3 true 6 false 0\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestDeferredNamespace(t *testing.T) {
+	dir := stageFiles(t, map[string]string{
+		"input.ts": "import * as api from './a.ts';console.log(api.read(),api.self()===api)",
+		"a.ts":     "export * from './b.ts';export const x='ready'",
+		"b.ts":     "import * as api from './a.ts';export function read(){return api.x} export function self(){return api}",
+	})
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "ready true\n"}) {
+		t.Fatal(ref)
+	}
+	if r := execute(t, dir, false, compiler(t), "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatal(r)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, filepath.Join(dir, "app"))); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestSpreadAcrossNarrowReturn(t *testing.T) {
+	src := `function copy(first:boolean):{a:number,b:number,c:number}{
+ const o=first?{b:2,extra:"x",a:1}:{extra:"y",a:1,b:2}
+ return first?{c:3,...o}:{...o,c:3}
+ }
+ console.log(Object.keys(copy(false)).join(","))
+ console.log(Object.keys(copy(true)).join(","))`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "extra,a,b,c\nc,b,extra,a\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}

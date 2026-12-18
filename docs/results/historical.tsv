@@ -3,7 +3,7 @@ arrays/copy-within	unsupported
 arrays/filter-guard	unsupported
 arrays/flatmap-and-length-assign	unsupported
 arrays/flatmap-shapes	unsupported
-arrays/generic-result-identity	unsupported
+arrays/generic-result-identity	pass
 arrays/methods	unsupported
 arrays/null-literal-spread	unsupported
 arrays/open-shape-array-prop	unsupported
@@ -290,7 +290,7 @@ objects/json-array-values	unsupported
 objects/json-optional-absent	unsupported
 objects/json-record	unsupported
 objects/keyorder-conflict	unsupported
-objects/keyorder-large	unsupported
+objects/keyorder-large	pass
 objects/keyorder-late	unsupported
 objects/keyorder-record	unsupported
 objects/keyorder-static	unsupported
@@ -319,14 +319,14 @@ objects/records	unsupported
 objects/rest-dynamic	unsupported
 objects/rest-spread-override-field	unsupported
 objects/set-as-open-shape	unsupported
-objects/shape-conflict	unsupported
+objects/shape-conflict	pass
 objects/shape-to-shape-dynamic	unsupported
 objects/shared-shape	pass
 objects/spread-computed-key	unsupported
 objects/spread-dyn-optional-merge	unsupported
 objects/spread-expando	unsupported
 objects/spread-into-index-signature-order	pass
-objects/spread-keyorder-narrow	unsupported
+objects/spread-keyorder-narrow	mismatch
 objects/spread-method	pass
 objects/spread-optional-convert	unsupported
 objects/spread-optional-merge	unsupported

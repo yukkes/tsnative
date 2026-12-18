@@ -21,7 +21,7 @@ type exports map[string]*cell
 type pendingImport struct {
 	scope *scope
 	src   *source
-	pos   int
+	node  *shim.Node
 	name  shim.ImportName
 }
 
@@ -129,9 +129,16 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 		}
 	}
 	for _, link := range c.pending[id] {
+		if link.name.Namespace {
+			// Materialize once all star exports have been resolved.
+			c.source = link.src
+			link.scope.names[link.name.Local] = c.namespace(link.node, id, result)
+			c.source = src
+			continue
+		}
 		b := result[link.name.Remote]
 		if b == nil || b.mutable {
-			return nil, link.src.fail(link.pos, "missing or ambiguous cycle export "+link.name.Remote)
+			return nil, link.src.fail(shim.Start(link.src.text, link.node), "missing or ambiguous cycle export "+link.name.Remote)
 		}
 		link.scope.names[link.name.Local] = b
 	}
@@ -228,14 +235,11 @@ func (c *compiler) link(n *shim.Node) error {
 			return c.fail(c.at(n), "duplicate binding "+name.Local)
 		}
 		if deps == nil {
-			if name.Namespace {
-				return c.fail(c.at(n), "unsupported namespace cycle: "+path)
-			}
 			c.names[name.Local] = nil
 			if c.pending == nil {
 				c.pending = map[string][]pendingImport{}
 			}
-			c.pending[id] = append(c.pending[id], pendingImport{c.scope, c.source, c.at(n), name})
+			c.pending[id] = append(c.pending[id], pendingImport{c.scope, c.source, n, name})
 			continue
 		}
 		b := deps[name.Remote]

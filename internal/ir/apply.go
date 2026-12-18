@@ -4,6 +4,9 @@ package ir
 type Builtin string
 
 const (
+	RegexpIndex   Builtin = "RegexpIndex"
+	RegexpTest    Builtin = "RegexpTest"
+	NewRegexp     Builtin = "NewRegexp"
 	MapDelete     Builtin = "MapDelete"
 	MapSet        Builtin = "MapSet"
 	MapHas        Builtin = "MapHas"
@@ -11,6 +14,7 @@ const (
 	MapSize       Builtin = "MapSize"
 	NewMap        Builtin = "NewMap"
 	Multiply      Builtin = "Multiply"
+	ArrayAt       Builtin = "ArrayAt"
 	Stringify     Builtin = "Stringify"
 	FunctionToken Builtin = "FunctionToken"
 	TypeOf        Builtin = "TypeOf"
@@ -46,6 +50,9 @@ const (
 )
 
 var arity = map[Builtin]int{
+	RegexpIndex:   1,
+	RegexpTest:    2,
+	NewRegexp:     2,
 	MapDelete:     2,
 	MapSet:        3,
 	MapHas:        2,
@@ -53,6 +60,7 @@ var arity = map[Builtin]int{
 	MapSize:       1,
 	NewMap:        0,
 	Multiply:      2,
+	ArrayAt:       2,
 	Stringify:     1,
 	FunctionToken: 0, TypeOf: 1,
 	NotEqual: 2,

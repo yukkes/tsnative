@@ -82,6 +82,29 @@ func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 		if err != nil {
 			return value{}, err
 		}
+		if o.array && shim.Named(p.Name(), "at") && len(call.Arguments()) <= 1 {
+			offset := c.apply(call, ir.Missing)
+			if len(call.Arguments()) == 1 {
+				offset, err = c.expr(call.Arguments()[0])
+				if err != nil {
+					return value{}, err
+				}
+				if !mapScalar(offset) {
+					return value{}, c.fail(c.at(call), "expected scalar offset")
+				}
+			}
+			return c.apply(call, ir.ArrayAt, o, offset), nil
+		}
+		if o.regexp && shim.Named(p.Name(), "test") && len(call.Arguments()) == 1 {
+			arg, e := c.expr(call.Arguments()[0])
+			if e != nil {
+				return value{}, e
+			}
+			if !mapScalar(arg) {
+				return value{}, c.fail(c.at(call), "expected scalar regexp input")
+			}
+			return c.apply(call, ir.RegexpTest, o, arg), nil
+		}
 		if o.isMap {
 			return c.mapCall(call, o, p.Name().Text())
 		}
@@ -137,6 +160,21 @@ func (c *compiler) invokeWith(call *shim.Node, fn *closure, receiver *value, arg
 	if len(fn.prefix) > 0 {
 		args = append(append([]value{}, fn.prefix...), args...)
 	}
+	if fn.intrinsic != "" {
+		if receiver == nil || receiver.fields == nil || (fn.intrinsic == ir.ArrayAt && !receiver.array) {
+			return value{}, c.fail(c.at(call), "unsupported intrinsic receiver")
+		}
+		var key value
+		if len(args) == 0 {
+			key = c.apply(call, ir.Missing)
+		} else {
+			key = args[0]
+		}
+		if !mapScalar(key) {
+			return value{}, c.fail(c.at(call), "expected scalar argument")
+		}
+		return c.apply(call, fn.intrinsic, *receiver, key), nil
+	}
 	return c.activate(call, fn, args)
 }
 
@@ -171,4 +209,39 @@ func (c *compiler) initialize(t *class, obj value) error {
 		c.apply(field, ir.Write, obj, c.textValue(field, key), v)
 	}
 	return nil
+}
+
+// Cache each supported prototype method once per program so aliases
+// preserve function identity across modules and explicit receivers.
+func (c *compiler) prototypeFunction(x *shim.Node) (value, bool) {
+	p := shim.Unwrap(x.Expression())
+	for p.Kind == shim.Assertion {
+		p = shim.Unwrap(p.Expression())
+	}
+	if p.Kind != shim.Property || !shim.Named(p.Name(), "prototype") {
+		return value{}, false
+	}
+	target := shim.Unwrap(p.Expression())
+	if target.Kind != shim.Identifier || !c.global(target.Text()) {
+		return value{}, false
+	}
+	var op ir.Builtin
+	switch {
+	case shim.Named(target, "Array") && shim.Named(x.Name(), "at"):
+		op = ir.ArrayAt
+	case shim.Named(target, "Object") && shim.Named(x.Name(), "hasOwnProperty"):
+		op = ir.HasOwn
+	default:
+		return value{}, false
+	}
+	if v, ok := c.intrinsics[op]; ok {
+		return v, true
+	}
+	if c.intrinsics == nil {
+		c.intrinsics = map[ir.Builtin]value{}
+	}
+	v := c.apply(x, ir.FunctionToken)
+	v.fn = &closure{node: x, intrinsic: op}
+	c.intrinsics[op] = v
+	return v, true
 }
