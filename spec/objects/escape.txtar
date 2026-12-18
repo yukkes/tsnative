@@ -1,0 +1,8 @@
+P4 | An unknown callback can change the field type.
+-- input.ts --
+function send(o: object, f: (x: any) => void) { f(o) }
+const a = { x: 1 }
+send(a, b => { b.x = "changed" })
+console.log(typeof a.x, a.x)
+-- stdout --
+string changed

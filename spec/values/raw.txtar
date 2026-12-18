@@ -1,0 +1,5 @@
+P7 | A raw template preserves a backslash.
+-- input.ts --
+console.log(String.raw`x\ny`)
+-- stdout --
+x\ny

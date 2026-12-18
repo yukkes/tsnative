@@ -1,0 +1,8 @@
+P4 | An array alias observes length and element changes.
+-- input.ts --
+const a = [1]
+const b: unknown[] = a
+b.push(2)
+console.log(a.length, a[1])
+-- stdout --
+2 2

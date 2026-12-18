@@ -1,0 +1,6 @@
+P7 | String offsets count UTF-16 units and iteration counts code points.
+-- input.ts --
+const s = "😀"
+console.log(s.length, s.charCodeAt(0), [...s].length)
+-- stdout --
+2 55357 1

@@ -1,0 +1,16 @@
+P9 | An imported function enumerates the caller’s keys.
+-- node_modules/demo-pkg/package.json --
+{"name": "demo-pkg", "version": "1.2.0", "type": "module", "main": "index.js", "types": "index.d.ts"}
+-- node_modules/demo-pkg/index.js --
+export function keyList(o) { return Object.keys(o).join(","); }
+-- node_modules/demo-pkg/index.d.ts --
+export declare function keyList<T extends Record<string, unknown>>(o: T): string;
+-- input.ts --
+import { keyList } from "demo-pkg";
+
+const Props = { providers: 1 };
+console.log(keyList({ $schema: "s", ...Props }));
+console.log(keyList({ ...Props, $schema: "s" }));
+-- stdout --
+$schema,providers
+providers,$schema

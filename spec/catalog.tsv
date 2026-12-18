@@ -1,0 +1,31 @@
+id	phase	contract
+arrays/hole	P7	A hole differs from a stored undefined.
+arrays/shared	P4	An array alias observes length and element changes.
+async/jobs	P8	Nested promise jobs join the end of the queue.
+basics/escapes	P2	Decode literals once and preserve call order.
+basics/hello	P2	Print a single string.
+bindings/package-observes-keys	P9	An imported function enumerates the caller’s keys.
+classes/dispatch	P7	A base reference dispatches to its runtime override.
+control/finally	P8	A return from finally overrides a pending return.
+control/iterator-close	P8	Breaking a loop runs generator cleanup before continuation.
+functions/closure	P7	Closures share a mutable binding.
+functions/extra-param-through-narrow-type	P5	Narrowing a callable preserves optional arguments.
+functions/receiver	P7	A bound call retains its original receiver.
+modules/shared	P9	Two paths share one initialized module.
+objects/alias-read	P3	A write through a reaches b.
+objects/alias-write	P3	A write through b reaches a.
+objects/closed	P5	A fixed numeric shape is a specialization candidate.
+objects/delete-optional	P3	Deleting an optional field preserves its sibling.
+objects/downcast-mutate	P4	A wider view keeps identity and new fields.
+objects/escape	P4	An unknown callback can change the field type.
+objects/generic-options-order	P5	An intersection spread retains option order.
+objects/generic-record-order	P5	A generic dictionary exposes both insertion orders.
+objects/getter	P7	A short circuit skips the getter and a read calls it once.
+objects/presence	P3	Distinguish absent, undefined and null.
+objects/reinsert	P3	Integer indices come first and a reinserted key moves last.
+objects/spread-copy	P4	Spread copies the outer object and shares its child.
+objects/spread-into-index-signature-order	P5	JSON sees the field before the spread.
+objects/structured-clone-keyed-write	P4	A deep clone retains dynamic keys and isolates nested writes.
+values/numbers	P7	Preserve signed zero and NaN comparisons.
+values/raw	P7	A raw template preserves a backslash.
+values/utf16	P7	String offsets count UTF-16 units and iteration counts code points.

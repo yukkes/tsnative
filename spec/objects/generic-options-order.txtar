@@ -1,0 +1,9 @@
+P5 | An intersection spread retains option order.
+-- input.ts --
+interface Options<T> { description?: string; value?: T }
+function wrap<T>(item: T, opts: Options<T[]> & { limit?: number } = {}): Record<string, unknown> {
+  return { item, ...opts };
+}
+console.log(JSON.stringify(wrap(1, {limit: 3, description: "x"})));
+-- stdout --
+{"item":1,"limit":3,"description":"x"}

@@ -1,0 +1,6 @@
+P7 | A hole differs from a stored undefined.
+-- input.ts --
+const a = [, undefined]
+console.log(a.length, 0 in a, 1 in a)
+-- stdout --
+2 false true

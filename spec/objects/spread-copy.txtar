@@ -1,0 +1,8 @@
+P4 | Spread copies the outer object and shares its child.
+-- input.ts --
+const a = { child: { n: 1 } }
+const b = { ...a }
+b.child.n = 2
+console.log(a !== b, a.child.n)
+-- stdout --
+true 2

@@ -1,0 +1,15 @@
+P5 | JSON sees the field before the spread.
+-- input.ts --
+type Schema<T = unknown> = { readonly [keyword: string]: unknown } & { readonly __t?: T };
+interface Annotations<T> { readonly title?: string; readonly description?: string; readonly default?: T }
+interface NumberBounds { readonly minimum?: number; readonly maximum?: number }
+function num(options: Annotations<number> & NumberBounds = {}): Schema<number> {
+  return { type: "number", ...options };
+}
+function obj(props: Record<string, Schema>): Schema {
+  return { type: "object", properties: props };
+}
+const s = obj({ input: num({ description: "Input cost." }), n: num({ minimum: 0, description: "x" }) });
+console.log(JSON.stringify(s));
+-- stdout --
+{"type":"object","properties":{"input":{"type":"number","description":"Input cost."},"n":{"type":"number","minimum":0,"description":"x"}}}

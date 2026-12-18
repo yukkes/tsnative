@@ -1,0 +1,6 @@
+P3 | Distinguish absent, undefined and null.
+-- input.ts --
+const o = { a: undefined, b: null }
+console.log(Object.hasOwn(o, "a"), Object.hasOwn(o, "c"), o.b === null)
+-- stdout --
+true false true

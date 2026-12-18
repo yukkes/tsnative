@@ -1,0 +1,8 @@
+P3 | Integer indices come first and a reinserted key moves last.
+-- input.ts --
+const o: Record<string, number> = { b: 0, a: 1, 10: 2, 2: 3 }
+delete o.b
+o.b = 4
+console.log(Object.keys(o).join(","))
+-- stdout --
+2,10,a,b

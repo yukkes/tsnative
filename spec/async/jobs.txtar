@@ -1,0 +1,11 @@
+P8 | Nested promise jobs join the end of the queue.
+-- input.ts --
+Promise.resolve().then(() => {
+  console.log(1)
+  Promise.resolve().then(() => console.log(3))
+})
+Promise.resolve().then(() => console.log(2))
+-- stdout --
+1
+2
+3

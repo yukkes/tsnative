@@ -1,0 +1,7 @@
+P7 | A short circuit skips the getter and a read calls it once.
+-- input.ts --
+let n = 0
+const o = { get x() { return ++n } }
+console.log(false && o.x, o.x, n)
+-- stdout --
+false 1 1

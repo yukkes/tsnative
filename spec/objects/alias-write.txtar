@@ -1,0 +1,8 @@
+P3 | A write through b reaches a.
+-- input.ts --
+const a = { x: "first" }
+const b: any = a
+b.x = "second"
+console.log(a.x)
+-- stdout --
+second

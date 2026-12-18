@@ -1,0 +1,10 @@
+P4 | A deep clone retains dynamic keys and isolates nested writes.
+-- input.ts --
+const obj = { a: 1 }
+const view: any = obj
+view["added"] = [2]
+const copy: any = structuredClone(obj)
+view.added[0] = 3
+console.log(copy.added[0], view.added[0])
+-- stdout --
+2 3

@@ -1,0 +1,6 @@
+P5 | A fixed numeric shape is a specialization candidate.
+-- input.ts --
+const p = { x: 2, y: 3 }
+console.log(p.x + p.y)
+-- stdout --
+5

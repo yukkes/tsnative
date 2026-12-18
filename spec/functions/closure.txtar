@@ -1,0 +1,8 @@
+P7 | Closures share a mutable binding.
+-- input.ts --
+let x = 0
+const inc = () => ++x
+const read = () => x
+console.log(inc(), read())
+-- stdout --
+1 1

@@ -1,0 +1,7 @@
+P5 | Narrowing a callable preserves optional arguments.
+-- input.ts --
+const narrow: (s: string) => string = (s, ctx?: { id: number }) => s + (ctx?.id ?? -1)
+const wide = narrow as unknown as (s: string, ctx: { id: number }) => string
+console.log(narrow("x"), wide("y", { id: 7 }))
+-- stdout --
+x-1 y7

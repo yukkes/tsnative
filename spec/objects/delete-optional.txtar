@@ -1,0 +1,8 @@
+P3 | Deleting an optional field preserves its sibling.
+-- input.ts --
+interface Rec { a: number; b?: string }
+const r: Rec = { a: 1, b: "hi" };
+delete r.b;
+console.log(r.a, r.b);
+-- stdout --
+1 undefined

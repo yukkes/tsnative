@@ -1,0 +1,6 @@
+P7 | Preserve signed zero and NaN comparisons.
+-- input.ts --
+const n = Number("bad")
+console.log(Object.is(-0, 0), n === n, Number.isNaN(n))
+-- stdout --
+false false true

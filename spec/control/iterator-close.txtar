@@ -1,0 +1,9 @@
+P8 | Breaking a loop runs generator cleanup before continuation.
+-- input.ts --
+function* seq() { try { yield 1 } finally { console.log("close") } }
+for (const x of seq()) { console.log(x); break }
+console.log("done")
+-- stdout --
+1
+close
+done

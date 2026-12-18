@@ -1,0 +1,11 @@
+P5 | A generic dictionary exposes both insertion orders.
+-- input.ts --
+function keys<T extends Record<string, number>>(value: T) {
+  return Object.keys(value).join(",");
+}
+const base = { x: 1, y: 2 };
+console.log(keys({ z: 0, ...base }));
+console.log(keys({ ...base, z: 0 }));
+-- stdout --
+z,x,y
+x,y,z

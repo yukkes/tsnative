@@ -1,0 +1,11 @@
+P9 | Two paths share one initialized module.
+-- state.ts --
+console.log("init")
+export const x = {}
+-- input.ts --
+import { x } from "./state.ts"
+import { x as y } from "././state.ts"
+console.log(x === y)
+-- stdout --
+init
+true

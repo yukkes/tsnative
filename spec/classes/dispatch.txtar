@@ -1,0 +1,8 @@
+P7 | A base reference dispatches to its runtime override.
+-- input.ts --
+class A { read() { return 1 } }
+class B extends A { read() { return super.read() + 1 } }
+const a: A = new B()
+console.log(a.read())
+-- stdout --
+2

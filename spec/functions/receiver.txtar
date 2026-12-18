@@ -1,0 +1,6 @@
+P7 | A bound call retains its original receiver.
+-- input.ts --
+const o = { x: 1, read() { return this.x } }
+console.log(o.read.call({ x: 2 }), o.read.bind(o).call({ x: 2 }))
+-- stdout --
+2 1
