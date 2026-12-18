@@ -5,9 +5,10 @@ tsnative translates TypeScript into Go, then uses the Go toolchain to build
 a native binary. The first target is a statically linked Linux amd64 program
 that runs without Node.js or an embedded JavaScript engine.
 
-> **Project status** — The CLI handles a subset of TypeScript including
-> primitive values, numeric operations, plain object aliases, own-property
-> deletion, sparse arrays, and UTF-16 string operations. See [tool setup](docs/TOOLS.md).
+> **Project status** — All [30 core cases](docs/results/native-core.tsv)
+> match Node on Linux amd64. The compiler supports a limited subset with
+> statically resolved calls, module imports and finite control flow.
+> See [setup and limitations](docs/TOOLS.md). Application validation is pending.
 
 ## From source to executable
 

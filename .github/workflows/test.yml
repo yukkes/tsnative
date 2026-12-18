@@ -24,3 +24,7 @@ jobs:
           for name in TestSpec/basics/hello TestSpec/basics/escapes TestSpec/values/raw TestSpec/objects/alias-read TestSpec/objects/alias-write TestStaticHello TestStaticAlias; do
             grep -F -- "--- PASS: $name (" "$RUNNER_TEMP/tests.log"
           done
+          tail -n +2 spec/catalog.tsv | cut -f1 | while read -r id; do
+            grep -F -- "--- PASS: TestSpec/$id (" "$RUNNER_TEMP/tests.log"
+            grep -F -- "NATIVE $id pass" "$RUNNER_TEMP/tests.log"
+          done

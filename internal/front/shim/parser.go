@@ -192,3 +192,44 @@ func Imports(n *Node) (string, []ImportName, bool) {
 	}
 	return path, names, true
 }
+
+const (
+	Method = ast.KindMethodDeclaration
+	Getter = ast.KindGetAccessor
+	This   = ast.KindThisKeyword
+	Super  = ast.KindSuperKeyword
+	Class  = ast.KindClassDeclaration
+	New    = ast.KindNewExpression
+	And    = ast.KindAmpersandAmpersandToken
+	Try    = ast.KindTryStatement
+	ForOf  = ast.KindForOfStatement
+	Yield  = ast.KindYieldExpression
+	Break  = ast.KindBreakStatement
+)
+
+func BaseClass(n *Node) (*Node, bool) {
+	t := n.AsClassDeclaration()
+	if t.HeritageClauses == nil {
+		return nil, true
+	}
+	if len(t.HeritageClauses.Nodes) != 1 {
+		return nil, false
+	}
+	h := t.HeritageClauses.Nodes[0].AsHeritageClause()
+	if h.Token != ast.KindExtendsKeyword || len(h.Types.Nodes) != 1 {
+		return nil, false
+	}
+	base := h.Types.Nodes[0].Expression()
+	return base, base.Kind == Identifier
+}
+func LoopBinding(n *Node) *Node {
+	loop := n.AsForInOrOfStatement()
+	if loop.AwaitModifier != nil || loop.Initializer.Kind != ast.KindVariableDeclarationList || loop.Initializer.Flags&ast.NodeFlagsConst == 0 {
+		return nil
+	}
+	decls := loop.Initializer.AsVariableDeclarationList().Declarations.Nodes
+	if len(decls) != 1 || decls[0].Name().Kind != Identifier {
+		return nil
+	}
+	return decls[0].Name()
+}

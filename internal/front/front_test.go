@@ -89,3 +89,17 @@ func TestCallBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestControlBoundaries(t *testing.T) {
+	for _, src := range []string{
+		"class X extends Missing {}",
+		"const x={f(){return 1}};x.f=42;x.f()",
+		"function f(){try{return 1}catch(e){return 2}} f()",
+		"function* g(){yield 1} const x=g()",
+		"Promise.resolve().then(42)",
+	} {
+		if p, e := Compile("control.ts", src); p != nil || e == nil {
+			t.Fatal(src, p, e)
+		}
+	}
+}

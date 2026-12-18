@@ -61,3 +61,16 @@ compiler to map a named import to the offline adapter that joins own keys
 with commas. Set this variable to `package#export` only for a function
 with that contract. Without a mapping, bare imports fail. The generated
 program needs neither this setting nor the JavaScript package.
+
+## Control flow subset
+
+The compiler expands finite, statically resolved method calls, bound calls,
+simple class inheritance with super calls, getters and literal boolean
+short circuits. It propagates pending returns through finally blocks.
+A direct for-of loop over a finite no-argument generator interleaves yields
+with the loop body. A break runs pending finally blocks before continuation.
+
+For direct Promise.resolve reactions, the compiler queues the reaction
+bodies and emits their operations in FIFO order after synchronous work.
+This subset excludes timers, rejected promises and general chained promises.
+The core suite does not establish compatibility with arbitrary applications.

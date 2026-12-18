@@ -5,10 +5,12 @@ import (
 	"context"
 	"debug/elf"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,26 +124,7 @@ func TestSpec(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, id := range []string{
-		"arrays/hole",
-		"arrays/shared",
-		"basics/escapes",
-		"basics/hello",
-		"objects/alias-read",
-		"modules/shared", "objects/generic-record-order", "objects/generic-options-order", "objects/spread-into-index-signature-order", "bindings/package-observes-keys",
-		"functions/closure", "functions/extra-param-through-narrow-type", "objects/escape",
-		"objects/alias-write",
-		"objects/closed",
-		"objects/delete-optional",
-		"objects/downcast-mutate",
-		"objects/presence",
-		"objects/reinsert",
-		"objects/spread-copy",
-		"objects/structured-clone-keyed-write",
-		"values/numbers",
-		"values/raw",
-		"values/utf16",
-	} {
+	for _, id := range slices.Sorted(maps.Keys(catalog)) {
 		t.Run(id, func(t *testing.T) {
 			if catalog[id] != "pending" {
 				t.Fatal(id)
@@ -189,6 +172,27 @@ func TestCallOrder(t *testing.T) {
 		"let n=0; const f=(a:number)=>a; console.log(f(++n, ++n), n)",
 		"function make(x:number){return ()=>++x} const a=make(1);const b=make(7);console.log(a(), b(), a())",
 		"let n=0;const f=(x?:number)=>x??++n;console.log(f(0),f(),n)",
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+		ref := execute(t, dir, false, "node", "input.ts")
+		if ref.status != 0 {
+			t.Fatal(ref)
+		}
+		if e := compare(ref, execute(t, t.TempDir(), true, native(t, cli, src))); e != nil {
+			t.Fatal(src, e)
+		}
+	}
+}
+
+func TestControlOrder(t *testing.T) {
+	cli := compiler(t)
+	for _, src := range []string{
+		"const a={x:3,get y(){return this.x}}; console.log(true && a.y)",
+		"const a={x:1,f(){return this.x}};const b={x:2};console.log(a.f(),a.f.call(b),a.f.bind(b).call(a))",
+		"function f(){try{return 1}finally{console.log('cleanup')}}console.log(f())",
+		"Promise.resolve().then(()=>console.log('last'));console.log('first')",
+		"function* g(){try{yield 2;yield 3}finally{console.log('end')}}for(const v of g()){console.log(v);break}",
 	} {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)

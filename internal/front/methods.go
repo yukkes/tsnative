@@ -1,0 +1,127 @@
+package front
+
+import (
+	"github.com/microsoft/typescript-go/tsnative"
+	"github.com/yukkes/tsnative/internal/ir"
+)
+
+type class struct {
+	base    *class
+	methods map[string]value
+}
+
+func (c *compiler) classDeclaration(n *shim.Node) error {
+	base, ok := shim.BaseClass(n)
+	if !ok || n.Modifiers() != nil {
+		return c.fail(c.at(n), "unsupported class heritage or modifiers")
+	}
+	t := &class{methods: map[string]value{}}
+	if base != nil {
+		b := c.lookup(base.Text())
+		if b == nil || b.current.class == nil {
+			return c.fail(c.at(base), "unknown base class")
+		}
+		t.base = b.current.class
+	}
+	for _, member := range n.AsClassDeclaration().Members.Nodes {
+		if member.Kind != shim.Method || member.Name().Kind != shim.Identifier {
+			return c.fail(c.at(member), "unsupported class member")
+		}
+		v, e := c.function(member)
+		if e != nil {
+			return e
+		}
+		v.fn.home = t
+		t.methods[member.Name().Text()] = v
+	}
+	v := c.apply(n, ir.FunctionToken)
+	v.class = t
+	c.names[n.Name().Text()] = &cell{current: v}
+	return nil
+}
+
+func (c *compiler) member(n *shim.Node, o value) (value, error) {
+	key := n.Name().Text()
+	if field, ok := o.fields[key]; ok {
+		if field.getter {
+			return c.invokeWith(n, field.fn, &o, nil)
+		}
+		v := c.apply(n, ir.Read, o, c.textValue(n, key))
+		field.id = v.id
+		return field, nil
+	}
+	for t := o.proto; t != nil; t = t.base {
+		if f, ok := t.methods[key]; ok {
+			return f, nil
+		}
+	}
+	return value{}, c.fail(c.at(n.Name()), "unknown field "+key)
+}
+
+// Select the callable and receiver before evaluating any argument.
+func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
+	target := shim.Unwrap(p.Expression())
+	var o, f value
+	var err error
+	if target.Kind == shim.Super {
+		if c.receiver == nil || c.home == nil || c.home.base == nil {
+			return value{}, c.fail(c.at(target), "invalid super call")
+		}
+		o = *c.receiver
+		f, err = c.member(p, value{proto: c.home.base})
+	} else {
+		o, err = c.expr(target)
+		if err != nil {
+			return value{}, err
+		}
+		if o.fn != nil && (shim.Named(p.Name(), "call") || shim.Named(p.Name(), "bind")) {
+			if len(call.Arguments()) == 0 {
+				return value{}, c.fail(c.at(call), "expected explicit receiver")
+			}
+			args, e := c.arguments(call)
+			if e != nil {
+				return value{}, e
+			}
+			receiver := &args[0]
+			if o.fn.bound != nil {
+				receiver = o.fn.bound
+			}
+			if shim.Named(p.Name(), "bind") {
+				bound := *o.fn
+				bound.bound = receiver
+				bound.prefix = append(append([]value{}, bound.prefix...), args[1:]...)
+				v := c.apply(call, ir.FunctionToken)
+				v.fn = &bound
+				return v, nil
+			}
+			return c.invokeWith(call, o.fn, receiver, args[1:])
+		}
+		f, err = c.member(p, o)
+	}
+	if err != nil {
+		return value{}, err
+	}
+	if f.fn == nil {
+		return value{}, c.fail(c.at(p), "unsupported method")
+	}
+	args, e := c.arguments(call)
+	if e != nil {
+		return value{}, e
+	}
+	return c.invokeWith(call, f.fn, &o, args)
+}
+func (c *compiler) invokeWith(call *shim.Node, fn *closure, receiver *value, args []value) (value, error) {
+	old, home := c.receiver, c.home
+	defer func() { c.receiver, c.home = old, home }()
+	if fn.bound != nil {
+		receiver = fn.bound
+	}
+	if fn.node.Kind == shim.Arrow {
+		receiver = fn.lexical
+	}
+	c.receiver, c.home = receiver, fn.home
+	if len(fn.prefix) > 0 {
+		args = append(append([]value{}, fn.prefix...), args...)
+	}
+	return c.activate(call, fn, args)
+}

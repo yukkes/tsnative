@@ -29,10 +29,15 @@ func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
 	if _, e := c.module(&s, nodes); e != nil {
 		return nil, e
 	}
+	if e := c.drain(); e != nil {
+		return nil, e
+	}
 	return c.p, nil
 }
 
 type value struct {
+	getter          bool
+	class, proto    *class
 	keyAdapter      bool
 	fn              *closure
 	undefined, null bool
@@ -42,6 +47,9 @@ type value struct {
 	array, isString bool
 }
 type compiler struct {
+	receiver   *value
+	home       *class
+	jobs       []job
 	keyAdapter string
 	modules    map[string]exports
 	*source
@@ -67,6 +75,10 @@ func (c *compiler) textValue(n *shim.Node, s string) value {
 }
 func (c *compiler) statement(n *shim.Node) error {
 	switch n.Kind {
+	case shim.Class:
+		return c.classDeclaration(n)
+	case shim.ForOf:
+		return c.forOf(n)
 	case shim.Function, shim.Interface, shim.TypeAlias:
 		return nil
 	case shim.Variable:
@@ -85,24 +97,6 @@ func (c *compiler) statement(n *shim.Node) error {
 		return nil
 	case shim.Statement:
 		x := shim.Unwrap(n.Expression())
-		if directCall(x) && method(x, "console", "log") {
-			if !c.global("console") {
-				return c.fail(c.at(x), "uninitialized local console")
-			}
-			out := ir.Output{Span: c.span(c.at(n))}
-			for _, arg := range x.Arguments() {
-				v, e := c.expr(arg)
-				if e != nil {
-					return e
-				}
-				if v.fields != nil || v.fn != nil {
-					return c.fail(c.at(arg), "unsupported object display")
-				}
-				out.Args = append(out.Args, v.id)
-			}
-			c.p = append(c.p, out)
-			return nil
-		}
 		if x.Kind == shim.Delete || directCall(x) || x.Kind == shim.Assignment && x.AsBinaryExpression().OperatorToken.Kind == shim.Equals {
 			_, e := c.expr(x)
 			return e
@@ -123,6 +117,24 @@ func method(call *shim.Node, receiver, name string) bool {
 func (c *compiler) expr(n *shim.Node) (value, error) {
 	x := shim.Unwrap(n)
 	switch x.Kind {
+	case shim.This:
+		if c.receiver != nil {
+			return *c.receiver, nil
+		}
+	case shim.New:
+		name := x.Expression()
+		if name.Kind != shim.Identifier || len(x.Arguments()) != 0 {
+			break
+		}
+		b := c.lookup(name.Text())
+		if b == nil || b.current.class == nil {
+			break
+		}
+		obj := c.apply(x, ir.Plain)
+		obj.fields = map[string]value{}
+		obj.identity = new(int)
+		obj.proto = b.current.class
+		return obj, nil
 	case shim.Arrow:
 		return c.function(x)
 	case shim.TypeOf:
@@ -209,6 +221,20 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		o.fields = map[string]value{}
 		o.identity = new(int)
 		for _, prop := range x.AsObjectLiteralExpression().Properties.Nodes {
+			if prop.Kind == shim.Method || prop.Kind == shim.Getter {
+				if prop.Name().Kind != shim.Identifier {
+					return value{}, c.fail(c.at(prop), "unsupported method key")
+				}
+				v, e := c.function(prop)
+				if e != nil {
+					return value{}, e
+				}
+				v.getter = prop.Kind == shim.Getter
+				key := prop.Name().Text()
+				o.fields[key] = v
+				c.apply(prop, ir.Write, o, c.textValue(prop, key), v)
+				continue
+			}
 			if prop.Kind == shim.SpreadAssignment {
 				src, e := c.expr(prop.Expression())
 				if e != nil {
@@ -261,13 +287,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if key == "length" && (o.array || o.isString) {
 			return c.apply(x, ir.Length, o), nil
 		}
-		field, ok := o.fields[key]
-		if !ok {
-			return value{}, c.fail(c.at(x.Name()), "unknown field "+key)
-		}
-		v := c.apply(x, ir.Read, o, c.textValue(x, key))
-		field.id = v.id
-		return field, nil
+		return c.member(x, o)
 	case shim.Assignment:
 		b := x.AsBinaryExpression()
 		op := b.OperatorToken.Kind
@@ -299,6 +319,16 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
+		if op == shim.And {
+			switch shim.Unwrap(b.Left).Kind {
+			case shim.True:
+				return c.expr(b.Right)
+			case shim.False, shim.Null:
+				return a, nil
+			default:
+				return value{}, c.fail(c.at(x), "unsupported dynamic short circuit")
+			}
+		}
 		if op == shim.Nullish {
 			if a.null || a.undefined {
 				return c.expr(b.Right)
@@ -327,6 +357,12 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
+		if method(x, "console", "log") {
+			return c.log(x)
+		}
+		if callee.Kind == shim.Property && shim.Named(callee.Name(), "then") && callee.QuestionDotToken() == nil {
+			return c.schedule(x, callee)
+		}
 		if callee.Kind == shim.Identifier && !c.global(callee.Text()) || callee.Kind == shim.Arrow || callee.Kind == shim.Call {
 			v, e := c.expr(callee)
 			if e != nil {
@@ -433,6 +469,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			return c.apply(x, ir.SameValue, a, b), nil
+		}
+		if callee.Kind == shim.Property && callee.QuestionDotToken() == nil && callee.Name().Kind == shim.Identifier {
+			return c.methodCall(x, callee)
 		}
 	}
 	return value{}, c.fail(c.at(x), "unsupported expression")

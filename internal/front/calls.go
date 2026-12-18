@@ -29,7 +29,7 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 	for _, n := range nodes {
 		var name *shim.Node
 		switch n.Kind {
-		case shim.Function:
+		case shim.Class, shim.Function:
 			name = n.Name()
 		case shim.Variable:
 			name, _, _ = shim.Local(n)
@@ -57,13 +57,17 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 }
 
 type closure struct {
-	src  *source
-	node *shim.Node
-	env  *scope
+	home           *class
+	bound, lexical *value
+	prefix         []value
+	generator      bool
+	src            *source
+	node           *shim.Node
+	env            *scope
 }
 
 func (c *compiler) function(n *shim.Node) (value, error) {
-	if n.Modifiers() != nil || n.BodyData().AsteriskToken != nil || n.Body() == nil {
+	if n.Modifiers() != nil || n.Body() == nil {
 		return value{}, c.fail(c.at(n), "unsupported function")
 	}
 	for _, param := range n.Parameters() {
@@ -72,22 +76,32 @@ func (c *compiler) function(n *shim.Node) (value, error) {
 		}
 	}
 	v := c.apply(n, ir.FunctionToken)
-	v.fn = &closure{node: n, env: c.scope, src: c.source}
+	v.fn = &closure{node: n, env: c.scope, src: c.source, lexical: c.receiver, generator: n.BodyData().AsteriskToken != nil}
 	return v, nil
 }
 
 // Inline only statically known, finite calls. Evaluate every argument in the
 // caller before creating a fresh activation, including excess arguments.
 func (c *compiler) invoke(call *shim.Node, fn *closure) (value, error) {
+	if fn.generator {
+		return value{}, c.fail(c.at(call), "unsupported generator use outside for-of")
+	}
+	args, e := c.arguments(call)
+	if e != nil {
+		return value{}, e
+	}
+	return c.invokeWith(call, fn, nil, args)
+}
+func (c *compiler) arguments(call *shim.Node) ([]value, error) {
 	args := make([]value, len(call.Arguments()))
 	for i, arg := range call.Arguments() {
 		v, e := c.expr(arg)
 		if e != nil {
-			return value{}, e
+			return nil, e
 		}
 		args[i] = v
 	}
-	return c.activate(call, fn, args)
+	return args, nil
 }
 func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, error) {
 	if c.active[fn.node] || len(c.active) >= 100 || len(c.p) > 100000 {
@@ -131,16 +145,12 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	if body.Kind != shim.Block {
 		return c.expr(body)
 	}
-	for _, stmt := range stmts {
-		if stmt.Kind == shim.Return {
-			if stmt.Expression() == nil {
-				break
-			}
-			return c.expr(stmt.Expression())
-		}
-		if e := c.statement(stmt); e != nil {
-			return value{}, e
-		}
+	completion, e := c.sequence(stmts, nil)
+	if e != nil {
+		return value{}, e
+	}
+	if completion.kind == returned {
+		return completion.v, nil
 	}
 	return c.apply(body, ir.Missing), nil
 }
