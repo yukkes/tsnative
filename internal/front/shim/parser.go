@@ -65,7 +65,7 @@ func Const(n *Node) (name, init *Node) {
 		return nil, nil
 	}
 	d := decls[0].AsVariableDeclaration()
-	if d.Name().Kind != Identifier || d.Initializer == nil || d.ExclamationToken != nil || d.Type != nil && d.Type.Kind != ast.KindAnyKeyword {
+	if d.Name().Kind != Identifier || d.Initializer == nil || d.ExclamationToken != nil {
 		return nil, nil
 	}
 	return d.Name(), Unwrap(d.Initializer)
@@ -103,3 +103,25 @@ func RawTemplate(n *Node) *Node {
 	}
 	return tag.Template
 }
+
+const (
+	Numeric         = ast.KindNumericLiteral
+	Prefix          = ast.KindPrefixUnaryExpression
+	Minus           = ast.KindMinusToken
+	Plus            = ast.KindPlusToken
+	StrictEqual     = ast.KindEqualsEqualsEqualsToken
+	FieldAssignment = ast.KindPropertyAssignment
+	Equals          = ast.KindEqualsToken
+	Null            = ast.KindNullKeyword
+	True            = ast.KindTrueKeyword
+	False           = ast.KindFalseKeyword
+)
+const (
+	Interface = ast.KindInterfaceDeclaration
+	Delete    = ast.KindDeleteExpression
+	Array     = ast.KindArrayLiteralExpression
+	Hole      = ast.KindOmittedExpression
+	Spread    = ast.KindSpreadElement
+	Index     = ast.KindElementAccessExpression
+	In        = ast.KindInKeyword
+)

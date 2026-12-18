@@ -33,6 +33,10 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 	out := make(gir.Program, len(p))
 	for i, op := range p {
 		switch v := op.(type) {
+		case ir.Apply:
+			out[i] = gir.Node{Origin: i, Kind: gir.RuntimeCall, ID: uint32(v.ID), Callee: string(v.Code), Text: v.Literal, Args: operands(v.Args)}
+		case ir.Output:
+			out[i] = gir.Node{Origin: i, Kind: gir.Display, Args: operands(v.Args)}
 		case ir.NewObject:
 			count := len(keys[v.ID])
 			caps := repr.Capabilities{repr.Native: opt && count > 0 && count <= 2 && repr.ClosedStrings.Complete()}
@@ -56,4 +60,12 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 		}
 	}
 	return out, nil
+}
+
+func operands(ids []ir.ValueID) []uint32 {
+	args := make([]uint32, len(ids))
+	for i, id := range ids {
+		args[i] = uint32(id)
+	}
+	return args
 }

@@ -34,10 +34,13 @@ func replay(t *testing.T, cli, id string) {
 		t.Fatal(ref)
 	}
 	r := execute(t, stageFiles(t, files), false, cli, "build", "input.ts", "-o", "app")
-	if r.status != 1 || !strings.Contains(r.stderr, "input.ts:") || !strings.Contains(r.stderr, "unsupported") {
+	if !unsupported(r) {
 		t.Fatalf("unexpected compiler result %+v", r)
 	}
 	t.Logf("%s: Node pass, native unsupported (%s)", id, strings.TrimSpace(r.stderr))
+}
+func unsupported(r result) bool {
+	return r.status == 1 && r.stdout == "" && strings.Contains(r.stderr, "input.ts:") && strings.Contains(r.stderr, "unsupported")
 }
 func TestDeletion(t *testing.T) {
 	for _, name := range []string{"../file.ts", "/tmp/file.ts", "input.ts", "a/../file.ts"} {
@@ -45,7 +48,14 @@ func TestDeletion(t *testing.T) {
 			t.Fatal(name)
 		}
 	}
-	replay(t, compiler(t), "objects/delete-optional")
+	if !unsupported(result{status: 1, stderr: "input.ts:1:1: unsupported statement"}) {
+		t.Fatal("lost rejection")
+	}
+	src, want := fixture(t, "objects/delete-optional")
+	got := execute(t, t.TempDir(), true, native(t, compiler(t), src))
+	if got != (result{stdout: want}) {
+		t.Fatal(got)
+	}
 }
 func TestOrderFamily(t *testing.T) {
 	cli := compiler(t)

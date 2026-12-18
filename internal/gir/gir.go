@@ -5,6 +5,8 @@ type Kind uint8
 const (
 	Literal Kind = iota + 1
 	Print
+	RuntimeCall
+	Display
 	Allocate
 	Record
 	Set
@@ -12,6 +14,8 @@ const (
 )
 
 type Node struct {
+	Callee              string
+	Args                []uint32
 	Origin              int
 	Kind                Kind
 	ID, Object, Operand uint32

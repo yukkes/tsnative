@@ -5,10 +5,9 @@ tsnative translates TypeScript into Go, then uses the Go toolchain to build
 a native binary. The first target is a statically linked Linux amd64 program
 that runs without Node.js or an embedded JavaScript engine.
 
-> **Project status** — The CLI builds direct console.log calls with one string
-> literal, substitution-free String.raw template or known string field.
-> A const object can have one string
-> field and share updates through const aliases. See [tool setup](docs/TOOLS.md).
+> **Project status** — The CLI handles a subset of TypeScript including
+> primitive values, numeric operations, plain object aliases, own-property
+> deletion, sparse arrays, and UTF-16 string operations. See [tool setup](docs/TOOLS.md).
 
 ## From source to executable
 
@@ -65,7 +64,7 @@ LogLine(v0)
 | --- | --- |
 | `console.log("hello")` | Accept in the first milestone. Decode the literal once. |
 | `console.log("hello"` | Syntax error. The closing parenthesis is missing. |
-| `console.log(42)` | Valid syntax. The first milestone accepts only a string literal. |
+| `console.log(42)` | Print the numeric value followed by a newline. |
 | `const a = { x: "first" }` | Allocate one object. |
 | `console.log(a.x)` | Accept if `a` is bound and `x` is a known string field. |
 

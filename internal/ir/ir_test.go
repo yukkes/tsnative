@@ -19,3 +19,10 @@ func TestObjectOps(t *testing.T) {
 		t.Fatal("unknown receiver")
 	}
 }
+func TestApply(t *testing.T) {
+	for _, op := range []Apply{{Code: "unknown"}, {Code: Add}, {Code: Negate, Args: []ValueID{1}}} {
+		if (Program{op}).Validate() == nil {
+			t.Fatal(op)
+		}
+	}
+}

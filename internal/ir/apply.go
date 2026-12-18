@@ -1,0 +1,62 @@
+package ir
+
+// Builtin identifies a fixed runtime operation on tagged values.
+type Builtin string
+
+const (
+	Missing      Builtin = "Missing"
+	NullValue    Builtin = "NullValue"
+	TrueValue    Builtin = "TrueValue"
+	FalseValue   Builtin = "FalseValue"
+	List         Builtin = "List"
+	Length       Builtin = "Length"
+	CharCode     Builtin = "CharCode"
+	SpreadString Builtin = "SpreadString"
+	Push         Builtin = "Push"
+	Hole         Builtin = "Hole"
+	HasOwn       Builtin = "HasOwn"
+	Delete       Builtin = "Delete"
+
+	Text      Builtin = "String"
+	ToNumber  Builtin = "ToNumber"
+	Negate    Builtin = "Negate"
+	Add       Builtin = "Add"
+	Equal     Builtin = "Equal"
+	SameValue Builtin = "SameValue"
+	IsNaN     Builtin = "IsNaN"
+	Plain     Builtin = "Plain"
+	Read      Builtin = "Read"
+	Write     Builtin = "Write"
+)
+
+var arity = map[Builtin]int{
+	Missing:      0,
+	NullValue:    0,
+	TrueValue:    0,
+	FalseValue:   0,
+	List:         0,
+	Length:       1,
+	CharCode:     2,
+	SpreadString: 2,
+	Push:         2,
+	Hole:         1,
+	HasOwn:       2,
+	Delete:       2,
+	Text:         0, ToNumber: 1, Negate: 1, Add: 2, Equal: 2, SameValue: 2, IsNaN: 1, Plain: 0, Read: 2, Write: 3}
+
+type Apply struct {
+	Span
+	ID      ValueID
+	Code    Builtin
+	Args    []ValueID
+	Literal string
+}
+
+func (Apply) operation() {}
+
+type Output struct {
+	Span
+	Args []ValueID
+}
+
+func (Output) operation() {}

@@ -62,6 +62,10 @@ func Lower(path, text string) (ir.Program, error) {
 	if e != nil {
 		return nil, e
 	}
+	return s.stringsOnly(nodes)
+}
+func (s *source) stringsOnly(nodes []*shim.Node) (ir.Program, error) {
+	text := s.text
 	shadow, localString := false, false
 	for _, n := range nodes {
 		localString = localString || shim.Shadows(n, "String")

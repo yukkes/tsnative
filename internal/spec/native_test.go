@@ -121,7 +121,7 @@ func TestSpec(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, id := range []string{"basics/hello", "basics/escapes", "objects/alias-read", "objects/alias-write", "values/raw"} {
+	for _, id := range []string{"basics/hello", "basics/escapes", "objects/alias-read", "objects/alias-write", "values/raw", "values/numbers", "objects/closed", "objects/presence", "objects/delete-optional", "arrays/hole", "arrays/shared", "values/utf16"} {
 		t.Run(id, func(t *testing.T) {
 			if catalog[id] != "pending" {
 				t.Fatal(id)

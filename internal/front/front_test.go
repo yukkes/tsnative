@@ -63,3 +63,16 @@ func TestRawTemplate(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinShadow(t *testing.T) {
+	for _, src := range []string{
+		"console.log(Number('1')); const Number={x:1}",
+		"const Object={}; console.log(Object.is(1,1))",
+		"console.log(undefined);const undefined=1",
+		"const a=[1]; console.log(a?.length)",
+	} {
+		if p, e := Compile("x.ts", src); p != nil || e == nil {
+			t.Fatal(src, p, e)
+		}
+	}
+}

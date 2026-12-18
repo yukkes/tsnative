@@ -8,6 +8,8 @@ const (
 	StringKind
 	NumberKind
 	ObjectKind
+	BooleanKind
+	ArrayKind
 )
 
 type Value struct {
@@ -15,6 +17,7 @@ type Value struct {
 	text   string
 	number float64
 	object *Object
+	array  *Array
 }
 
 var Undefined = Value{}

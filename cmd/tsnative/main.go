@@ -53,7 +53,7 @@ func compile(path, output string) error {
 	if e != nil {
 		return e
 	}
-	p, e := front.Lower(path, string(data))
+	p, e := front.Compile(path, string(data))
 	if e != nil {
 		return e
 	}
