@@ -53,6 +53,18 @@ See [workflow](../AGENTS.md) and the milestones below.
 | [x] | [O01 Specialize one closed object](CARDS.md#o01) | M03 |
 | [x] | [O02 Compare execution modes](CARDS.md#o02) | O01 |
 | [x] | [O03 Detect size regressions](CARDS.md#o03) | O02 |
+| [ ] | [N01 Numeric values](CARDS.md#n01) | T21 |
+| [ ] | [N02 Presence and deletion](CARDS.md#n02) | T21 |
+| [ ] | [N03 Array storage](CARDS.md#n03) | L05 |
+| [ ] | [N04 UTF-16 operations](CARDS.md#n04) | N03 |
+| [ ] | [N05 Object widening and copies](CARDS.md#n05) | N01, N03 |
+| [ ] | [N06 Key order](CARDS.md#n06) | N02 |
+| [ ] | [N07 Callable arguments](CARDS.md#n07) | N01, L04 |
+| [ ] | [N08 Enumeration observers](CARDS.md#n08) | N05, N06, N07 |
+| [ ] | [N09 Receiver dispatch](CARDS.md#n09) | N07 |
+| [ ] | [N10 Abrupt completion](CARDS.md#n10) | N07, E01 |
+| [ ] | [N11 Promise reactions](CARDS.md#n11) | N07, E02 |
+| [ ] | [N12 Module initialization](CARDS.md#n12) | M02 |
 | [ ] | [V01 Compare tsc](CARDS.md#v01) | O03 |
 | [ ] | [V02 Compare Pi](CARDS.md#v02) | V01 |
 | [ ] | [V03 Report release evidence](CARDS.md#v03) | V02, B02 |

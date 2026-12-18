@@ -642,3 +642,84 @@ Repeat B02 for both projects following [chapter 08, section 8](08_verification.m
 `python3 scripts/catalog.py`
 
 Pass condition — All denominators reconciled and each proposed budget marked met, missed or unknown.
+
+## Native expansion
+
+Work in the front end, IR, lowering, emitter, runtime and adjacent tests.
+For every card add an independent negative or boundary test and promote the
+listed IDs to required native comparisons. Stage local modules when needed.
+Run `go test -count=1 -v ./internal/spec` and the common checks. Require
+matching stdout, stderr and status on Node and a standalone binary for
+each listed ID. A rejection leaves the card open.
+
+## N01
+
+Preserve negative zero, distinguish Object.is from strict equality, and add numeric fields without converting them to strings.
+
+Required cases include `values/numbers`, `objects/closed`.
+
+## N02
+
+Lower own-key checks and delete. Distinguish present undefined, null and missing. Preserve siblings.
+
+Required cases include `objects/presence`, `objects/delete-optional`.
+
+## N03
+
+Preserve holes, index presence, length and pushes through aliases.
+
+Required cases include `arrays/hole`, `arrays/shared`.
+
+## N04
+
+Count UTF-16 units for indexing and code points for iteration.
+
+Required cases include `values/utf16`.
+
+## N05
+
+Keep cast identity, share shallow children and isolate structured clones. Exercise keyed writes.
+
+Required cases include `objects/downcast-mutate`, `objects/spread-copy`, `objects/structured-clone-keyed-write`.
+
+## N06
+
+Sort array indices numerically and move reinserted non-index keys to the end.
+
+Required cases include `objects/reinsert`.
+
+## N07
+
+Share captured cells, preserve actual arguments across casts and propagate callback mutations.
+
+Required cases include `functions/closure`, `functions/extra-param-through-narrow-type`, `objects/escape`.
+
+## N08
+
+Preserve creation order across generic calls, intersections, spread, JSON and the offline key adapter.
+
+Required cases include `objects/generic-record-order`, `objects/generic-options-order`, `objects/spread-into-index-signature-order`, `bindings/package-observes-keys`.
+
+## N09
+
+Preserve bound receivers, super dispatch and short-circuit getter effects.
+
+Required cases include `functions/receiver`, `classes/dispatch`, `objects/getter`.
+
+## N10
+
+Honor overriding finally returns and close generators once before continuation.
+
+Required cases include `control/finally`, `control/iterator-close`.
+
+## N11
+
+Drain fulfilled promise reactions in FIFO order including nested scheduling.
+
+Required cases include `async/jobs`.
+
+## N12
+
+Resolve both import paths to one initialized module and one shared export identity.
+
+Required cases include `modules/shared`.

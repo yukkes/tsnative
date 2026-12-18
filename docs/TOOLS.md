@@ -32,3 +32,13 @@ Run `go test -count=1 -v ./internal/spec -run TestNativeCatalog` to audit
 every catalog entry. Count only NATIVE lines ending in pass as supported.
 A successful audit can include reported compiler rejections. TestSpec
 independently requires the promoted cases to compile and match Node.
+
+At 7aefdbd, [the baseline audit](results/native-7aefdbd.tsv) recorded 5 passes
+and 25 unsupported cases on Linux amd64. These are compiler results only.
+The 25 rejections are grouped under N01 through N12 in the task queue.
+Reproduce the TSV from the checkout with the following commands.
+
+```sh
+go test -count=1 -v ./internal/spec -run '^TestNativeCatalog$' > native.log
+awk '/NATIVE /{print $3"\t"$4}' native.log
+```
