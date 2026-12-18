@@ -9,50 +9,50 @@ See [workflow](../AGENTS.md) and the milestones below.
 | [x] | [C02 Replay the core suite on Node](../scripts/oracle.py) | C01 |
 | [ ] | [B01 Record the pinned baseline environment](CARDS.md#b01) | C02 |
 | [ ] | [B02 Measure the reference build](CARDS.md#b02) | B01 |
-| [ ] | [T01 Bootstrap Go](CARDS.md#t01) | B01 |
-| [ ] | [A01 Enforce package direction](CARDS.md#a01) | T01 |
-| [ ] | [A02 Account for all outcomes](CARDS.md#a02) | A01 |
-| [ ] | [T02 Pin the parser](CARDS.md#t02) | A02 |
-| [ ] | [T03 Define ordered operations](CARDS.md#t03) | T02 |
-| [ ] | [T04 Lower string output](CARDS.md#t04) | T03 |
-| [ ] | [T05 Emit Go](CARDS.md#t05) | T04 |
-| [ ] | [G01 Define typed Go nodes](CARDS.md#g01) | T05 |
-| [ ] | [T06 Build a binary](CARDS.md#t06) | G01 |
-| [ ] | [T07 Wire the CLI](CARDS.md#t07) | T06 |
-| [ ] | [G02 Switch to typed printing](CARDS.md#g02) | T07 |
-| [ ] | [A03 Guard deterministic output](CARDS.md#a03) | G02 |
-| [ ] | [T08 Compare with Node](CARDS.md#t08) | A03 |
-| [ ] | [T09 Verify static linking](CARDS.md#t09) | T08 |
+| [x] | [T01 Bootstrap Go](CARDS.md#t01) | C02 |
+| [x] | [A01 Enforce package direction](CARDS.md#a01) | T01 |
+| [x] | [A02 Account for all outcomes](CARDS.md#a02) | A01 |
+| [x] | [T02 Pin the parser](CARDS.md#t02) | A02 |
+| [x] | [T03 Define ordered operations](CARDS.md#t03) | T02 |
+| [x] | [T04 Lower string output](CARDS.md#t04) | T03 |
+| [x] | [T05 Emit Go](CARDS.md#t05) | T04 |
+| [x] | [G01 Define typed Go nodes](CARDS.md#g01) | T05 |
+| [x] | [T06 Build a binary](CARDS.md#t06) | G01 |
+| [x] | [T07 Wire the CLI](CARDS.md#t07) | T06 |
+| [x] | [G02 Switch to typed printing](CARDS.md#g02) | T07 |
+| [x] | [A03 Guard deterministic output](CARDS.md#a03) | G02 |
+| [x] | [T08 Compare with Node](CARDS.md#t08) | A03 |
+| [x] | [T09 Verify static linking](CARDS.md#t09) | T08 |
 | [ ] | [T10 Automate the first gate](CARDS.md#t10) | T09 |
-| [ ] | [T11 Record alias hazards](CARDS.md#t11) | T10 |
-| [ ] | [T12 Represent absence](CARDS.md#t12) | T11 |
-| [ ] | [T13 Prototype shared slots](CARDS.md#t13) | T12 |
-| [ ] | [T14 Prototype a struct](CARDS.md#t14) | T13 |
-| [ ] | [T15 Choose object storage](CARDS.md#t15) | T14 |
-| [ ] | [T16 Implement plain objects](CARDS.md#t16) | T15 |
-| [ ] | [T17 Link the runtime](CARDS.md#t17) | T16 |
-| [ ] | [T18 Extend the IR](CARDS.md#t18) | T17 |
-| [ ] | [R01 Propagate alias sets](CARDS.md#r01) | T18 |
-| [ ] | [R02 Model unknown effects](CARDS.md#r02) | R01 |
-| [ ] | [R03 Choose storage with reasons](CARDS.md#r03) | R02 |
-| [ ] | [R04 Validate the operation matrix](CARDS.md#r04) | R03 |
-| [ ] | [T19 Lower const aliases](CARDS.md#t19) | R04 |
-| [ ] | [R05 Lower baseline object calls](CARDS.md#r05) | T19 |
-| [ ] | [T20 Emit object operations](CARDS.md#t20) | R05 |
-| [ ] | [T21 Promote alias fixtures](CARDS.md#t21) | T20 |
-| [ ] | [L01 Replay the deletion contract](CARDS.md#l01) | T21 |
-| [ ] | [L02 Add the key order family](CARDS.md#l02) | L01 |
-| [ ] | [L03 Track generic observers](CARDS.md#l03) | L02 |
-| [ ] | [L04 Preserve extra arguments](CARDS.md#l04) | L03 |
-| [ ] | [L05 Distinguish a sparse hole](CARDS.md#l05) | L04 |
-| [ ] | [E01 Close an iterator on break](CARDS.md#e01) | L05 |
-| [ ] | [E02 Order promise jobs](CARDS.md#e02) | E01 |
-| [ ] | [M01 Resolve shared modules](CARDS.md#m01) | E02 |
-| [ ] | [M02 Partition module cycles](CARDS.md#m02) | M01 |
-| [ ] | [M03 Reject unknown adapters](CARDS.md#m03) | M02 |
-| [ ] | [O01 Specialize one closed object](CARDS.md#o01) | M03 |
-| [ ] | [O02 Compare execution modes](CARDS.md#o02) | O01 |
-| [ ] | [O03 Detect size regressions](CARDS.md#o03) | O02 |
+| [x] | [T11 Record alias hazards](CARDS.md#t11) | T10 |
+| [x] | [T12 Represent absence](CARDS.md#t12) | T11 |
+| [x] | [T13 Prototype shared slots](CARDS.md#t13) | T12 |
+| [x] | [T14 Prototype a struct](CARDS.md#t14) | T13 |
+| [x] | [T15 Choose object storage](CARDS.md#t15) | T14 |
+| [x] | [T16 Implement plain objects](CARDS.md#t16) | T15 |
+| [x] | [T17 Link the runtime](CARDS.md#t17) | T16 |
+| [x] | [T18 Extend the IR](CARDS.md#t18) | T17 |
+| [x] | [R01 Propagate alias sets](CARDS.md#r01) | T18 |
+| [x] | [R02 Model unknown effects](CARDS.md#r02) | R01 |
+| [x] | [R03 Choose storage with reasons](CARDS.md#r03) | R02 |
+| [x] | [R04 Validate the operation matrix](CARDS.md#r04) | R03 |
+| [x] | [T19 Lower const aliases](CARDS.md#t19) | R04 |
+| [x] | [R05 Lower baseline object calls](CARDS.md#r05) | T19 |
+| [x] | [T20 Emit object operations](CARDS.md#t20) | R05 |
+| [x] | [T21 Promote alias fixtures](CARDS.md#t21) | T20 |
+| [x] | [L01 Replay the deletion contract](CARDS.md#l01) | T21 |
+| [x] | [L02 Add the key order family](CARDS.md#l02) | L01 |
+| [x] | [L03 Track generic observers](CARDS.md#l03) | L02 |
+| [x] | [L04 Preserve extra arguments](CARDS.md#l04) | L03 |
+| [x] | [L05 Distinguish a sparse hole](CARDS.md#l05) | L04 |
+| [x] | [E01 Close an iterator on break](CARDS.md#e01) | L05 |
+| [x] | [E02 Order promise jobs](CARDS.md#e02) | E01 |
+| [x] | [M01 Resolve shared modules](CARDS.md#m01) | E02 |
+| [x] | [M02 Partition module cycles](CARDS.md#m02) | M01 |
+| [x] | [M03 Reject unknown adapters](CARDS.md#m03) | M02 |
+| [x] | [O01 Specialize one closed object](CARDS.md#o01) | M03 |
+| [x] | [O02 Compare execution modes](CARDS.md#o02) | O01 |
+| [x] | [O03 Detect size regressions](CARDS.md#o03) | O02 |
 | [ ] | [V01 Compare tsc](CARDS.md#v01) | O03 |
 | [ ] | [V02 Compare Pi](CARDS.md#v02) | V01 |
 | [ ] | [V03 Report release evidence](CARDS.md#v03) | V02, B02 |

@@ -1,0 +1,59 @@
+package lower
+
+import (
+	"fmt"
+	"github.com/yukkes/tsnative/internal/analysis"
+	"github.com/yukkes/tsnative/internal/gir"
+	"github.com/yukkes/tsnative/internal/ir"
+	"github.com/yukkes/tsnative/internal/repr"
+)
+
+func Go(p ir.Program) (gir.Program, error) {
+	return lower(p, false, nil)
+}
+
+// Optimized enables the closed string record experiment for tests.
+func Optimized(p ir.Program, unknown []ir.ValueID) (gir.Program, error) {
+	return lower(p, true, unknown)
+}
+func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
+	if err := p.Validate(); err != nil {
+		return nil, err
+	}
+	facts := analysis.Analyze(p, nil, unknown)
+	keys := map[ir.ValueID]map[string]bool{}
+	for _, op := range p {
+		if w, ok := op.(ir.Set); ok {
+			if keys[w.Object] == nil {
+				keys[w.Object] = map[string]bool{}
+			}
+			keys[w.Object][w.Key] = true
+		}
+	}
+	out := make(gir.Program, len(p))
+	for i, op := range p {
+		switch v := op.(type) {
+		case ir.NewObject:
+			count := len(keys[v.ID])
+			caps := repr.Capabilities{repr.Native: opt && count > 0 && count <= 2 && repr.ClosedStrings.Complete()}
+			decision := repr.Choose(repr.Facts{Unknown: facts.Escaped[v.ID]}, caps)
+			if decision.Storage == repr.Native {
+				out[i] = gir.Node{Origin: i, Kind: gir.Record, ID: uint32(v.ID)}
+				continue
+			}
+			if decision.Storage != repr.Dynamic || !repr.Baseline.Complete() {
+				return nil, fmt.Errorf("operation %d: unsupported storage", i)
+			}
+			out[i] = gir.Node{Origin: i, Kind: gir.Allocate, ID: uint32(v.ID)}
+		case ir.Get:
+			out[i] = gir.Node{Origin: i, Kind: gir.Get, Object: uint32(v.Object), ID: uint32(v.ID), Text: v.Key}
+		case ir.Set:
+			out[i] = gir.Node{Origin: i, Kind: gir.Set, Object: uint32(v.Object), Operand: uint32(v.Value), Text: v.Key}
+		case ir.String:
+			out[i] = gir.Node{Origin: i, Kind: gir.Literal, ID: uint32(v.ID), Text: v.Text}
+		case ir.LogLine:
+			out[i] = gir.Node{Origin: i, Kind: gir.Print, Operand: uint32(v.Value)}
+		}
+	}
+	return out, nil
+}

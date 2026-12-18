@@ -1,12 +1,13 @@
 # tsnative
 
 **The goal is to turn a TypeScript application into one standalone executable.**
-tsnative will translate TypeScript into Go, then use the Go toolchain to build
+tsnative translates TypeScript into Go, then uses the Go toolchain to build
 a native binary. The first target is a statically linked Linux amd64 program
 that runs without Node.js or an embedded JavaScript engine.
 
-> **Project status** — The specification and Node.js reference tests are ready.
-> The compiler and native runtime are still planned.
+> **Project status** — The CLI builds direct console.log calls with one string
+> literal or known string field each. A const object can have one string
+> field and share updates through const aliases. See [tool setup](docs/TOOLS.md).
 
 ## From source to executable
 
@@ -18,10 +19,11 @@ flowchart LR
     BUILD --> BIN(["Binary"])
 ```
 
-For a file named `hello.ts` containing `console.log("hello")`, the planned workflow is simple.
+For a file named `hello.ts` containing `console.log("hello")`, run these commands from the checkout.
 
 ```sh
-tsnative build hello.ts -o hello
+go build -o ./tsnative ./cmd/tsnative
+./tsnative build hello.ts -o hello
 ./hello
 # hello
 ```
@@ -29,9 +31,9 @@ tsnative build hello.ts -o hello
 The Go toolchain runs on the build machine. Only the executable goes to the
 target machine. Programs that read external files still need those files.
 
-## How the compiler will read TypeScript
+## How the compiler reads TypeScript
 
-The planned front end uses [typescript-go](https://github.com/microsoft/typescript-go)
+The front end uses [typescript-go](https://github.com/microsoft/typescript-go)
 to recognize TypeScript syntax. tsnative then checks whether it can translate
 each statement faithfully. A valid TypeScript program can still use a feature
 outside the compiler's supported subset.
@@ -63,8 +65,8 @@ LogLine(v0)
 | `console.log("hello")` | Accept in the first milestone. Decode the literal once. |
 | `console.log("hello"` | Syntax error. The closing parenthesis is missing. |
 | `console.log(42)` | Valid syntax. The first milestone accepts only a string literal. |
-| `const a = { x: "first" }` | Accept in the later object milestone. Allocate one object. |
-| `console.log(a.x)` | Accept in that milestone if `a` is bound and `x` is a known string field. |
+| `const a = { x: "first" }` | Allocate one object. |
+| `console.log(a.x)` | Accept if `a` is bound and `x` is a known string field. |
 
 If any statement fails, the build stops before Go runs. Earlier calls produce
 no output during compilation. See [the grammar and AST rules](docs/03_source_and_ir.md)
@@ -134,7 +136,7 @@ python3 scripts/check_examples.py
 | Stage | What will demonstrate success |
 | --- | --- |
 | Reference tests · available | Node.js matches the expected results for all 30 core programs |
-| First executable | The hello binary runs with an empty PATH and passes static linking checks |
+| First executable · available | The hello binary runs with an empty PATH and passes static linking checks |
 | Language support | Native programs match Node.js for objects, calls, control flow and modules |
 | Optimization | Baseline and optimized builds agree with Node.js on the same inputs |
 | Application compatibility | Test the TypeScript compiler and Pi Coding Agent with unchanged application sources |

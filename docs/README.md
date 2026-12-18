@@ -4,10 +4,10 @@ The goal is to let a developer rebuild the same behavior from these chapters.
 Read them in order for an overview. For one change, open the chapter that
 answers your question and follow its example links.
 
-**Available today** — the catalog, Node oracle and plan checker described in
-chapter 08. The examples record Node results. **Planned** — the compiler,
-runtime and native checks in chapters 01–07. A passing Node example establishes
-the expected result only.
+**Available today** — the [string-output CLI](TOOLS.md), native hello and
+escape comparisons, static ELF check, catalog, Node oracle and plan checker.
+The remaining language features are planned. Node results alone establish
+the reference behavior only.
 
 | Chapter | Question | Related tasks |
 | --- | --- | --- |

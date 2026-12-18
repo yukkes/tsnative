@@ -1,0 +1,174 @@
+package spec
+
+import (
+	"bytes"
+	"context"
+	"debug/elf"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+type result struct {
+	stdout, stderr string
+	status         int
+}
+
+func execute(t *testing.T, dir string, emptyPath bool, program string, args ...string) result {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Dir = dir
+	if emptyPath {
+		cmd.Env = []string{"PATH="}
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil || cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
+		t.Fatalf("%s %v: %v %v", program, args, err, ctx.Err())
+	}
+	return result{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()}
+}
+func compiler(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "tsnative")
+	if out, e := exec.Command("go", "build", "-o", path, "../../cmd/tsnative").CombinedOutput(); e != nil {
+		t.Fatal(e, string(out))
+	}
+	return path
+}
+func fixture(t *testing.T, id string) (string, string) {
+	b, e := os.ReadFile("../../spec/" + id + ".txtar")
+	if e != nil {
+		t.Fatal(e)
+	}
+	files, e := archive(string(b))
+	if e != nil {
+		t.Fatal(e)
+	}
+	return files["input.ts"], files["stdout"]
+}
+func archive(raw string) (map[string]string, error) {
+	files := map[string]string{}
+	_, body, _ := strings.Cut(raw, "\n")
+	for body != "" {
+		header, rest, ok := strings.Cut(body, "\n")
+		if !ok || !strings.HasPrefix(header, "-- ") || !strings.HasSuffix(header, " --") || len(header) < 7 {
+			return nil, fmt.Errorf("bad header %q", header)
+		}
+		name := header[3 : len(header)-3]
+		if _, dup := files[name]; dup || !filepath.IsLocal(name) || filepath.Clean(name) != name || name == "." || strings.ContainsAny(name, "\\:\x00") {
+			return nil, fmt.Errorf("unsafe or duplicate member %q", name)
+		}
+		end := len(rest)
+		if strings.HasPrefix(rest, "-- ") {
+			end = 0
+		} else if i := strings.Index(rest, "\n-- "); i >= 0 {
+			end = i + 1
+		}
+		files[name], body = rest[:end], rest[end:]
+	}
+	if _, ok := files["stdout"]; !ok || files["input.ts"] == "" {
+		return nil, fmt.Errorf("incomplete archive")
+	}
+	return files, nil
+}
+func native(t *testing.T, cli, src string) string {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	if r := execute(t, dir, false, cli, "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatalf("build: %+v", r)
+	}
+	return filepath.Join(dir, "app")
+}
+func write(t *testing.T, path string, b []byte, mode os.FileMode) {
+	t.Helper()
+	if e := os.WriteFile(path, b, mode); e != nil {
+		t.Fatal(e)
+	}
+}
+func compare(ref, got result) error {
+	if ref != got {
+		return fmt.Errorf("Node %#v, native %#v", ref, got)
+	}
+	return nil
+}
+func TestDifference(t *testing.T) {
+	e := compare(result{stdout: "before"}, result{stdout: "after"})
+	if e == nil || !strings.Contains(e.Error(), "before") || !strings.Contains(e.Error(), "after") {
+		t.Fatal(e)
+	}
+}
+func TestSpec(t *testing.T) {
+	cli := compiler(t)
+	if v := execute(t, t.TempDir(), false, "node", "--version"); v != (result{stdout: "v24.22.3\n"}) {
+		t.Fatalf("unexpected Node %+v", v)
+	}
+	f, e := os.Open("../../spec/catalog.tsv")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer f.Close()
+	catalog, e := Coverage(f, strings.NewReader(""))
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, id := range []string{"basics/hello", "basics/escapes", "objects/alias-read", "objects/alias-write"} {
+		t.Run(id, func(t *testing.T) {
+			if catalog[id] != "pending" {
+				t.Fatal(id)
+			}
+			src, want := fixture(t, id)
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+			ref := execute(t, dir, false, "node", "input.ts")
+			if ref != (result{stdout: want}) {
+				t.Fatalf("unexpected oracle %+v", ref)
+			}
+			got := execute(t, t.TempDir(), true, native(t, cli, src))
+			if e := compare(ref, got); e != nil {
+				t.Fatal(e)
+			}
+		})
+	}
+}
+func TestStaticAlias(t *testing.T) { static(t, "objects/alias-write", "second\n") }
+func TestStaticHello(t *testing.T) { static(t, "basics/hello", "hello\n") }
+func static(t *testing.T, id, want string) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("requires linux/amd64")
+	}
+	src, _ := fixture(t, id)
+	path := native(t, compiler(t), src)
+	f, e := elf.Open(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer f.Close()
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_INTERP {
+			t.Fatal("PT_INTERP")
+		}
+	}
+	if libs, e := f.DynString(elf.DT_NEEDED); e != nil || len(libs) > 0 {
+		t.Fatal(libs, e)
+	}
+	b, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	app := filepath.Join(dir, "app")
+	write(t, app, b, 0700)
+	if r := execute(t, dir, true, app); r != (result{stdout: want}) {
+		t.Fatal(r)
+	}
+}

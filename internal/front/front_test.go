@@ -1,0 +1,53 @@
+package front
+
+import (
+	"github.com/yukkes/tsnative/internal/ir"
+	"strings"
+	"testing"
+)
+
+func TestParse(t *testing.T) {
+	if Parse("a.ts", "console.log('ok')") != nil || Parse("a.ts", "const =") == nil {
+		t.Fatal("syntax")
+	}
+}
+func TestLower(t *testing.T) {
+	p, e := Lower("a.ts", "console /* x */ .log(('a\\nb'))\nconsole.log('c')")
+	if e != nil || len(p) != 4 || p[0].(ir.String).Text != "a\nb" || p[3].(ir.LogLine).Value != 1 {
+		t.Fatal(p, e)
+	}
+	for _, s := range []string{"debugger;", "console.log(1)", "console?.log('x')", "console.log<string>('x')", "console['log']('x')", ";", "console.log('a','b')"} {
+		if _, e := Lower("a.ts", "console.log('x');\n"+s); e == nil || !strings.Contains(e.Error(), "a.ts:2:") {
+			t.Error(s, e)
+		}
+	}
+}
+
+func TestDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"debugger;\nconst =", ":2:7: syntax error"},
+		{"console.log('x'); const console = 0", ":1:1: uninitialized local console"},
+		{"console.log('😀'); /*ok*/ debugger;", ":1:27: unsupported statement: debugger"},
+		{"console.log('x');\r\n  ;", ":2:3: unsupported statement: empty"},
+		{"\xff", ":1:1: invalid UTF-8"},
+	} {
+		p, e := Lower("source.ts", tc.src)
+		if p != nil || e == nil || !strings.Contains(e.Error(), tc.want) {
+			t.Errorf("%q: %v, want %s", tc.src, e, tc.want)
+		}
+	}
+}
+func TestAlias(t *testing.T) {
+	p, e := Lower("a.ts", `const a={x:"first"};const b:any=a;b.x="second";console.log(a.x)`)
+	if e != nil || len(p) != 7 || p[4].(ir.Set).Object != p[0].(ir.NewObject).ID || p[5].(ir.Get).Object != 0 {
+		t.Fatal(p, e)
+	}
+	if e = p.Validate(); e != nil {
+		t.Fatal(e)
+	}
+	for _, src := range []string{"const b=missing", "const a={x:'a'};console.log(a.y)", "let a={x:'x'}", "const a={x:'1',y:'2'}", "const a={__proto__:'x'}", "const a={x:'1'};a.x=1"} {
+		if _, e := Lower("a.ts", src); e == nil || !strings.Contains(e.Error(), "a.ts:1:") {
+			t.Error(src, e)
+		}
+	}
+}

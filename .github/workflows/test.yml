@@ -1,0 +1,26 @@
+name: Native checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: python3 scripts/check_plan.py
+      - run: python3 scripts/catalog.py
+      - run: python3 scripts/oracle.py
+      - name: Verify native comparisons and static ELF
+        shell: bash
+        run: |
+          set -eo pipefail
+          go test -count=1 -v ./... | tee "$RUNNER_TEMP/tests.log"
+          for name in TestSpec/basics/hello TestSpec/basics/escapes TestSpec/objects/alias-read TestSpec/objects/alias-write TestStaticHello TestStaticAlias; do
+            grep -F -- "--- PASS: $name (" "$RUNNER_TEMP/tests.log"
+          done
