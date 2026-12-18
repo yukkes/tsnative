@@ -4,6 +4,12 @@ package ir
 type Builtin string
 
 const (
+	MapDelete     Builtin = "MapDelete"
+	MapSet        Builtin = "MapSet"
+	MapHas        Builtin = "MapHas"
+	MapGet        Builtin = "MapGet"
+	MapSize       Builtin = "MapSize"
+	NewMap        Builtin = "NewMap"
 	Multiply      Builtin = "Multiply"
 	Stringify     Builtin = "Stringify"
 	FunctionToken Builtin = "FunctionToken"
@@ -40,6 +46,12 @@ const (
 )
 
 var arity = map[Builtin]int{
+	MapDelete:     2,
+	MapSet:        3,
+	MapHas:        2,
+	MapGet:        2,
+	MapSize:       1,
+	NewMap:        0,
 	Multiply:      2,
 	Stringify:     1,
 	FunctionToken: 0, TypeOf: 1,

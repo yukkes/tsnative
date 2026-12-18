@@ -7,10 +7,11 @@ import (
 
 // Object keeps aliases on one shared set of own properties.
 type Object struct {
-	order []string
-	keys  map[string]int
-	slots []Value
-	free  []int
+	entries []mapEntry
+	order   []string
+	keys    map[string]int
+	slots   []Value
+	free    []int
 }
 
 func NewObject() *Object { return &Object{keys: make(map[string]int)} }

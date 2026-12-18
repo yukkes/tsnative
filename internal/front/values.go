@@ -47,6 +47,7 @@ type value struct {
 	id              ir.ValueID
 	fields          map[string]value
 	array, isString bool
+	isMap           bool
 }
 type compiler struct {
 	receiver   *value
@@ -137,6 +138,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return *c.receiver, nil
 		}
 	case shim.New:
+		if shim.Named(x.Expression(), "Map") && c.global("Map") {
+			return c.newMap(x)
+		}
 		name := x.Expression()
 		if name.Kind != shim.Identifier || len(x.Arguments()) != 0 {
 			break
@@ -254,7 +258,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if o.fields == nil || o.array || o.namespace {
+		if o.fields == nil || o.array || o.isMap || o.namespace {
 			break
 		}
 		key := target.Name().Text()
@@ -331,6 +335,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if x.QuestionDotToken() != nil && o.array {
 			break
 		}
+		if key == "size" && o.isMap {
+			return c.apply(x, ir.MapSize, o), nil
+		}
 		if key == "length" && (o.array || o.isString) {
 			return c.apply(x, ir.Length, o), nil
 		}
@@ -348,7 +355,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			key, ok := assignmentKey(left, o.array)
-			if !ok || o.namespace || o.fields == nil || key == "__proto__" {
+			if !ok || o.isMap || o.namespace || o.fields == nil || key == "__proto__" {
 				break
 			}
 			v, e := c.expr(b.Right)
@@ -520,7 +527,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			}
 			return c.apply(x, ir.SameValue, a, b), nil
 		}
-		if callee.Kind == shim.Property && callee.QuestionDotToken() == nil && callee.Name().Kind == shim.Identifier {
+		if callee.Kind == shim.Property && callee.Name().Kind == shim.Identifier {
 			return c.methodCall(x, callee)
 		}
 	}

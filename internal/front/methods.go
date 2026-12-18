@@ -82,6 +82,12 @@ func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 		if err != nil {
 			return value{}, err
 		}
+		if o.isMap {
+			return c.mapCall(call, o, p.Name().Text())
+		}
+		if p.QuestionDotToken() != nil {
+			return value{}, c.fail(c.at(p), "unsupported optional method")
+		}
 		if o.fn != nil && (shim.Named(p.Name(), "call") || shim.Named(p.Name(), "bind")) {
 			if len(call.Arguments()) == 0 {
 				return value{}, c.fail(c.at(call), "expected explicit receiver")

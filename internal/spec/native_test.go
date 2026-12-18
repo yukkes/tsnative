@@ -310,3 +310,16 @@ func TestDeferredImport(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestMapEntries(t *testing.T) {
+	src := `const m=new Map([[undefined,undefined]]);const a=m;a.set(-0,3).set(0,4);const k={};m.set(k,7);console.log(m.size,m.has(undefined),m.get(0),m.get(k),m.has({}),m.delete(k),m.size)`
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "3 true 4 7 false true 2\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}

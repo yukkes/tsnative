@@ -65,7 +65,7 @@ builtins/map-or-assign-mutate	unsupported
 builtins/map-set-shape-conv	unsupported
 builtins/map-set	unsupported
 builtins/map-subtype-interface	unsupported
-builtins/map-undefined-initializer	unsupported
+builtins/map-undefined-initializer	pass
 builtins/misc	unsupported
 builtins/misc2	unsupported
 builtins/misc3	unsupported
