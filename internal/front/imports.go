@@ -40,6 +40,9 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 		if e := c.statement(n); e != nil {
 			return nil, e
 		}
+		if n.Kind == shim.Function && shim.Exported(n) {
+			result[n.Name().Text()] = c.names[n.Name().Text()]
+		}
 		if n.Kind == shim.Variable && shim.Exported(n) {
 			name, _ := shim.Const(n)
 			result[name.Text()] = c.names[name.Text()]

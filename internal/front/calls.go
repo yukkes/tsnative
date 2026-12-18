@@ -67,7 +67,7 @@ type closure struct {
 }
 
 func (c *compiler) function(n *shim.Node) (value, error) {
-	if n.Modifiers() != nil || n.Body() == nil {
+	if (n.Modifiers() != nil && !shim.Exported(n)) || n.Body() == nil {
 		return value{}, c.fail(c.at(n), "unsupported function")
 	}
 	for _, param := range n.Parameters() {

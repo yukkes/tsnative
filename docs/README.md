@@ -4,10 +4,10 @@ The goal is to let a developer rebuild the same behavior from these chapters.
 Read them in order for an overview. For one change, open the chapter that
 answers your question and follow its example links.
 
-**Available today** — the [string-output CLI](TOOLS.md), native hello and
-escape comparisons, static ELF check, catalog, Node oracle and plan checker.
-The remaining language features are planned. Node results alone establish
-the reference behavior only.
+The [current CLI](TOOLS.md) passes all 30 native core comparisons and
+two static ELF checks. The [compatibility report](results/compatibility.md)
+separates the historical archive from application entry probes. The chapters
+also describe requirements beyond the implemented subset.
 
 | Chapter | Question | Related tasks |
 | --- | --- | --- |

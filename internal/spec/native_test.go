@@ -205,3 +205,22 @@ func TestControlOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestImportedClosure(t *testing.T) {
+	cli := compiler(t)
+	files := map[string]string{
+		"helper.ts": "export function combine(a: number,b: number){return a+b}",
+		"input.ts":  "import {combine as imported} from './helper.ts';function outer(){function combine(x:number){return imported(x,10)}return combine(5)}console.log(outer())",
+	}
+	dir := stageFiles(t, files)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "15\n"}) {
+		t.Fatal(ref)
+	}
+	if r := execute(t, dir, false, cli, "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatal(r)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, filepath.Join(dir, "app"))); e != nil {
+		t.Fatal(e)
+	}
+}
