@@ -38,6 +38,7 @@ func execute(t *testing.T, dir string, emptyPath bool, program string, args ...s
 	return result{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()}
 }
 func compiler(t *testing.T) string {
+	t.Setenv("TSNATIVE_KEY_ADAPTER", "demo-pkg#keyList")
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "tsnative")
 	if out, e := exec.Command("go", "build", "-o", path, "../../cmd/tsnative").CombinedOutput(); e != nil {
@@ -127,6 +128,8 @@ func TestSpec(t *testing.T) {
 		"basics/escapes",
 		"basics/hello",
 		"objects/alias-read",
+		"modules/shared", "objects/generic-record-order", "objects/generic-options-order", "objects/spread-into-index-signature-order", "bindings/package-observes-keys",
+		"functions/closure", "functions/extra-param-through-narrow-type", "objects/escape",
 		"objects/alias-write",
 		"objects/closed",
 		"objects/delete-optional",
@@ -143,17 +146,7 @@ func TestSpec(t *testing.T) {
 			if catalog[id] != "pending" {
 				t.Fatal(id)
 			}
-			src, want := fixture(t, id)
-			dir := t.TempDir()
-			write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
-			ref := execute(t, dir, false, "node", "input.ts")
-			if ref != (result{stdout: want}) {
-				t.Fatalf("unexpected oracle %+v", ref)
-			}
-			got := execute(t, t.TempDir(), true, native(t, cli, src))
-			if e := compare(ref, got); e != nil {
-				t.Fatal(e)
-			}
+			replay(t, cli, id)
 		})
 	}
 }
@@ -187,5 +180,24 @@ func static(t *testing.T, id, want string) {
 	write(t, app, b, 0700)
 	if r := execute(t, dir, true, app); r != (result{stdout: want}) {
 		t.Fatal(r)
+	}
+}
+
+func TestCallOrder(t *testing.T) {
+	cli := compiler(t)
+	for _, src := range []string{
+		"let n=0; const f=(a:number)=>a; console.log(f(++n, ++n), n)",
+		"function make(x:number){return ()=>++x} const a=make(1);const b=make(7);console.log(a(), b(), a())",
+		"let n=0;const f=(x?:number)=>x??++n;console.log(f(0),f(),n)",
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+		ref := execute(t, dir, false, "node", "input.ts")
+		if ref.status != 0 {
+			t.Fatal(ref)
+		}
+		if e := compare(ref, execute(t, t.TempDir(), true, native(t, cli, src))); e != nil {
+			t.Fatal(src, e)
+		}
 	}
 }

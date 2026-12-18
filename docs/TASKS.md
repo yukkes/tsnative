@@ -59,12 +59,12 @@ See [workflow](../AGENTS.md) and the milestones below.
 | [x] | [N04 UTF-16 operations](CARDS.md#n04) | N03 |
 | [x] | [N05 Object widening and copies](CARDS.md#n05) | N01, N03 |
 | [x] | [N06 Key order](CARDS.md#n06) | N02 |
-| [ ] | [N07 Callable arguments](CARDS.md#n07) | N01, L04 |
-| [ ] | [N08 Enumeration observers](CARDS.md#n08) | N05, N06, N07 |
+| [x] | [N07 Callable arguments](CARDS.md#n07) | N01, L04 |
+| [x] | [N08 Enumeration observers](CARDS.md#n08) | N05, N06, N07 |
 | [ ] | [N09 Receiver dispatch](CARDS.md#n09) | N07 |
 | [ ] | [N10 Abrupt completion](CARDS.md#n10) | N07, E01 |
 | [ ] | [N11 Promise reactions](CARDS.md#n11) | N07, E02 |
-| [ ] | [N12 Module initialization](CARDS.md#n12) | M02 |
+| [x] | [N12 Module initialization](CARDS.md#n12) | M02 |
 | [ ] | [V01 Compare tsc](CARDS.md#v01) | O03 |
 | [ ] | [V02 Compare Pi](CARDS.md#v02) | V01 |
 | [ ] | [V03 Report release evidence](CARDS.md#v03) | V02, B02 |

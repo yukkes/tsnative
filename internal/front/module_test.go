@@ -25,3 +25,19 @@ func TestModuleID(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestModuleCycle(t *testing.T) {
+	dir := t.TempDir()
+	src := "import {y} from './b.ts'; export const x={}"
+	for name, data := range map[string]string{"a.ts": src, "b.ts": "import {x} from './a.ts';export const y=x"} {
+		if e := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e := Compile(filepath.Join(dir, "a.ts"), src); e == nil || !strings.Contains(e.Error(), "cycle") {
+		t.Fatal(e)
+	}
+	if _, e := Compile("app.ts", "import {foo} from 'unmapped'"); e == nil || !strings.Contains(e.Error(), "unmapped") {
+		t.Fatal(e)
+	}
+}

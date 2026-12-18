@@ -47,3 +47,17 @@ The [N06 audit](results/native-N06.tsv) on Linux amd64 with Go 1.27.5
 and Node 24.22.3 recorded 16 native passes, 14 unsupported, zero crashes
 and zero timeouts. All 16 also passed TestSpec against Node. N07 through
 N12 cover the remaining cases. This report covers the default compiler.
+
+## Calls and module resolution
+
+The tagged path inlines calls whose targets can be resolved statically.
+Each invocation has fresh parameters and shares cells with its lexical
+environment. Recursive expansion and rest parameters are unsupported.
+Relative .ts imports use a per-build cache. Named exports of const values
+are supported. The compiler rejects cycles before invoking Go.
+
+The test harness sets `TSNATIVE_KEY_ADAPTER=demo-pkg#keyList` on the
+compiler to map a named import to the offline adapter that joins own keys
+with commas. Set this variable to `package#export` only for a function
+with that contract. Without a mapping, bare imports fail. The generated
+program needs neither this setting nor the JavaScript package.

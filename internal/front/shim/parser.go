@@ -61,7 +61,7 @@ const (
 func Const(n *Node) (name, init *Node) {
 	l := n.AsVariableStatement().DeclarationList
 	decls := l.AsVariableDeclarationList().Declarations.Nodes
-	if n.Modifiers() != nil || l.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsConst || len(decls) != 1 {
+	if (n.Modifiers() != nil && !Exported(n)) || l.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsConst || len(decls) != 1 {
 		return nil, nil
 	}
 	d := decls[0].AsVariableDeclaration()
@@ -130,3 +130,65 @@ const (
 	SpreadAssignment = ast.KindSpreadAssignment
 	StrictNotEqual   = ast.KindExclamationEqualsEqualsToken
 )
+
+const (
+	Function  = ast.KindFunctionDeclaration
+	Arrow     = ast.KindArrowFunction
+	Return    = ast.KindReturnStatement
+	Block     = ast.KindBlock
+	Increment = ast.KindPlusPlusToken
+	Nullish   = ast.KindQuestionQuestionToken
+	TypeOf    = ast.KindTypeOfExpression
+	TypeAlias = ast.KindTypeAliasDeclaration
+	Shorthand = ast.KindShorthandPropertyAssignment
+)
+
+func Local(n *Node) (name, init *Node, mutable bool) {
+	l := n.AsVariableStatement().DeclarationList
+	if l.Flags&ast.NodeFlagsBlockScoped == ast.NodeFlagsLet && n.Modifiers() == nil && len(l.AsVariableDeclarationList().Declarations.Nodes) == 1 {
+		d := l.AsVariableDeclarationList().Declarations.Nodes[0].AsVariableDeclaration()
+		if d.Name().Kind == Identifier && d.Initializer != nil {
+			return d.Name(), Unwrap(d.Initializer), true
+		}
+	}
+	name, init = Const(n)
+	return name, init, false
+}
+
+const Import = ast.KindImportDeclaration
+
+func Exported(n *Node) bool {
+	mods := n.ModifierNodes()
+	return len(mods) == 1 && mods[0].Kind == ast.KindExportKeyword
+}
+
+type ImportName struct{ Remote, Local string }
+
+func Imports(n *Node) (string, []ImportName, bool) {
+	d := n.AsImportDeclaration()
+	if d.ModuleSpecifier.Kind != String || d.Attributes != nil {
+		return "", nil, false
+	}
+	path := d.ModuleSpecifier.Text()
+	if d.ImportClause == nil {
+		return path, nil, true
+	}
+	clause := d.ImportClause.AsImportClause()
+	if clause.Name() != nil || clause.NamedBindings == nil || clause.NamedBindings.Kind != ast.KindNamedImports || clause.PhaseModifier != ast.KindUnknown {
+		return "", nil, false
+	}
+	var names []ImportName
+	for _, v := range clause.NamedBindings.AsNamedImports().Elements.Nodes {
+		item := v.AsImportSpecifier()
+		if item.IsTypeOnly {
+			continue
+		}
+		local := item.Name().Text()
+		remote := local
+		if item.PropertyName != nil {
+			remote = item.PropertyName.Text()
+		}
+		names = append(names, ImportName{remote, local})
+	}
+	return path, names, true
+}

@@ -33,11 +33,14 @@ func replay(t *testing.T, cli, id string) {
 	if ref != (result{stdout: files["stdout"]}) {
 		t.Fatal(ref)
 	}
-	r := execute(t, stageFiles(t, files), false, cli, "build", "input.ts", "-o", "app")
-	if !unsupported(r) {
+	dir := stageFiles(t, files)
+	if r := execute(t, dir, false, cli, "build", "input.ts", "-o", "app"); r != (result{}) {
 		t.Fatalf("unexpected compiler result %+v", r)
 	}
-	t.Logf("%s: Node pass, native unsupported (%s)", id, strings.TrimSpace(r.stderr))
+	got := execute(t, t.TempDir(), true, filepath.Join(dir, "app"))
+	if e := compare(ref, got); e != nil {
+		t.Fatal(e)
+	}
 }
 func unsupported(r result) bool {
 	return r.status == 1 && r.stdout == "" && strings.Contains(r.stderr, "input.ts:") && strings.Contains(r.stderr, "unsupported")

@@ -11,6 +11,12 @@ import (
 // Compile retains the smaller string-only representation when every
 // operation qualifies. Otherwise lower the whole tree using tagged values.
 func Compile(path, text string) (ir.Program, error) {
+	return CompileWithAdapter(path, text, "")
+}
+
+// CompileWithAdapter accepts an explicit package#export mapping to the
+// offline own-key enumeration adapter. An empty mapping disables packages.
+func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
 	s := source{path: path, text: text}
 	nodes, e := s.parse()
 	if e != nil {
@@ -19,33 +25,29 @@ func Compile(path, text string) (ir.Program, error) {
 	if p, err := s.stringsOnly(nodes); err == nil {
 		return p, nil
 	}
-	c := compiler{source: &s, bindings: map[string]value{}, locals: map[string]bool{}}
-	for _, n := range nodes {
-		for _, name := range []string{"console", "String", "Object", "Number", "undefined", "structuredClone"} {
-			if shim.Shadows(n, name) {
-				c.locals[name] = true
-			}
-		}
-	}
-	for _, n := range nodes {
-		if e := c.statement(n); e != nil {
-			return nil, e
-		}
+	c := compiler{source: &s, active: map[*shim.Node]bool{}, modules: map[string]exports{}, keyAdapter: keyAdapter}
+	if _, e := c.module(&s, nodes); e != nil {
+		return nil, e
 	}
 	return c.p, nil
 }
 
 type value struct {
+	keyAdapter      bool
+	fn              *closure
+	undefined, null bool
 	identity        *int
 	id              ir.ValueID
 	fields          map[string]value
 	array, isString bool
 }
 type compiler struct {
+	keyAdapter string
+	modules    map[string]exports
 	*source
-	bindings map[string]value
-	locals   map[string]bool
-	p        ir.Program
+	*scope
+	active map[*shim.Node]bool
+	p      ir.Program
 }
 
 func (c *compiler) at(n *shim.Node) int { return shim.Start(c.text, n) }
@@ -56,7 +58,7 @@ func (c *compiler) apply(n *shim.Node, op ir.Builtin, args ...value) value {
 		ins.Args = append(ins.Args, a.id)
 	}
 	c.p = append(c.p, ins)
-	return value{id: id}
+	return value{id: id, undefined: op == ir.Missing, null: op == ir.NullValue, isString: op == ir.TypeOf}
 }
 func (c *compiler) textValue(n *shim.Node, s string) value {
 	id := ir.ValueID(len(c.p))
@@ -65,26 +67,26 @@ func (c *compiler) textValue(n *shim.Node, s string) value {
 }
 func (c *compiler) statement(n *shim.Node) error {
 	switch n.Kind {
-	case shim.Interface:
+	case shim.Function, shim.Interface, shim.TypeAlias:
 		return nil
 	case shim.Variable:
-		name, init := shim.Const(n)
+		name, init, mutable := shim.Local(n)
 		if name == nil {
 			return c.fail(c.at(n), "unsupported declaration")
 		}
-		if _, ok := c.bindings[name.Text()]; ok {
+		if c.names[name.Text()] != nil {
 			return c.fail(c.at(name), "duplicate binding "+name.Text())
 		}
 		v, e := c.expr(init)
 		if e != nil {
 			return e
 		}
-		c.bindings[name.Text()] = v
+		c.names[name.Text()] = &cell{current: v, mutable: mutable}
 		return nil
 	case shim.Statement:
 		x := shim.Unwrap(n.Expression())
 		if directCall(x) && method(x, "console", "log") {
-			if c.locals["console"] {
+			if !c.global("console") {
 				return c.fail(c.at(x), "uninitialized local console")
 			}
 			out := ir.Output{Span: c.span(c.at(n))}
@@ -93,7 +95,7 @@ func (c *compiler) statement(n *shim.Node) error {
 				if e != nil {
 					return e
 				}
-				if v.fields != nil {
+				if v.fields != nil || v.fn != nil {
 					return c.fail(c.at(arg), "unsupported object display")
 				}
 				out.Args = append(out.Args, v.id)
@@ -121,6 +123,14 @@ func method(call *shim.Node, receiver, name string) bool {
 func (c *compiler) expr(n *shim.Node) (value, error) {
 	x := shim.Unwrap(n)
 	switch x.Kind {
+	case shim.Arrow:
+		return c.function(x)
+	case shim.TypeOf:
+		v, e := c.expr(x.Expression())
+		if e != nil {
+			return value{}, e
+		}
+		return c.apply(x, ir.TypeOf, v), nil
 	case shim.String:
 		return c.textValue(x, x.Text()), nil
 	case shim.Numeric:
@@ -134,15 +144,18 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 	case shim.Null:
 		return c.apply(x, ir.NullValue), nil
 	case shim.Identifier:
-		if x.Text() == "undefined" && !c.locals["undefined"] {
+		if x.Text() == "undefined" && c.global("undefined") {
 			return c.apply(x, ir.Missing), nil
 		}
-		if v, ok := c.bindings[x.Text()]; ok {
-			return v, nil
+		if b := c.lookup(x.Text()); b != nil {
+			return b.current, nil
 		}
 		return value{}, c.fail(c.at(x), "unknown name "+x.Text())
 	case shim.Prefix:
 		u := x.AsPrefixUnaryExpression()
+		if u.Operator == shim.Increment {
+			return c.increment(x, u.Operand)
+		}
 		if u.Operator == shim.Minus {
 			v, e := c.expr(u.Operand)
 			if e != nil {
@@ -208,6 +221,16 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				c.apply(prop, ir.Spread, o, src)
 				continue
 			}
+			if prop.Kind == shim.Shorthand {
+				key := prop.Name().Text()
+				v, e := c.expr(prop.Name())
+				if e != nil {
+					return value{}, e
+				}
+				c.apply(prop, ir.Write, o, c.textValue(prop, key), v)
+				o.fields[key] = v
+				continue
+			}
 			if prop.Kind != shim.FieldAssignment || (prop.Name().Kind != shim.Identifier && prop.Name().Kind != shim.Numeric && prop.Name().Kind != shim.String) || prop.Name().Text() == "__proto__" {
 				return value{}, c.fail(c.at(prop), "unsupported property")
 			}
@@ -221,14 +244,20 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
-		if x.QuestionDotToken() != nil || x.Name().Kind != shim.Identifier {
+		if x.Name().Kind != shim.Identifier {
 			break
 		}
 		o, e := c.expr(x.Expression())
 		if e != nil {
 			return value{}, e
 		}
+		if x.QuestionDotToken() != nil && (o.undefined || o.null) {
+			return c.apply(x, ir.Missing), nil
+		}
 		key := x.Name().Text()
+		if x.QuestionDotToken() != nil && o.array {
+			break
+		}
 		if key == "length" && (o.array || o.isString) {
 			return c.apply(x, ir.Length, o), nil
 		}
@@ -237,8 +266,8 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return value{}, c.fail(c.at(x.Name()), "unknown field "+key)
 		}
 		v := c.apply(x, ir.Read, o, c.textValue(x, key))
-		v.fields, v.array, v.isString, v.identity = field.fields, field.array, field.isString, field.identity
-		return v, nil
+		field.id = v.id
+		return field, nil
 	case shim.Assignment:
 		b := x.AsBinaryExpression()
 		op := b.OperatorToken.Kind
@@ -270,6 +299,12 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
+		if op == shim.Nullish {
+			if a.null || a.undefined {
+				return c.expr(b.Right)
+			}
+			return a, nil
+		}
 		z, e := c.expr(b.Right)
 		if e != nil {
 			return value{}, e
@@ -292,6 +327,27 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
+		if callee.Kind == shim.Identifier && !c.global(callee.Text()) || callee.Kind == shim.Arrow || callee.Kind == shim.Call {
+			v, e := c.expr(callee)
+			if e != nil {
+				return value{}, e
+			}
+			if v.keyAdapter && len(args) == 1 {
+				obj, e := c.expr(args[0])
+				if e != nil {
+					return value{}, e
+				}
+				if obj.fields == nil || obj.array {
+					break
+				}
+				keys := c.apply(x, ir.Keys, obj)
+				return c.apply(x, ir.Join, keys, c.textValue(x, ",")), nil
+			}
+			if v.fn == nil {
+				return value{}, c.fail(c.at(callee), "unsupported non-callable value")
+			}
+			return c.invoke(x, v.fn)
+		}
 		if len(args) == 1 && callee.Kind == shim.Property && callee.QuestionDotToken() == nil && (shim.Named(callee.Name(), "push") || shim.Named(callee.Name(), "join") || shim.Named(callee.Name(), "charCodeAt")) {
 			o, e := c.expr(callee.Expression())
 			if e != nil {
@@ -315,7 +371,13 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			break
 		}
 		switch {
-		case len(args) == 1 && !c.locals["Object"] && method(x, "Object", "keys"):
+		case len(args) == 1 && c.global("JSON") && method(x, "JSON", "stringify"):
+			v, e := c.expr(args[0])
+			if e != nil {
+				return value{}, e
+			}
+			return c.apply(x, ir.Stringify, v), nil
+		case len(args) == 1 && c.global("Object") && method(x, "Object", "keys"):
 			o, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
@@ -327,7 +389,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			a.array = true
 			a.fields = map[string]value{}
 			return a, nil
-		case len(args) == 1 && !c.locals["structuredClone"] && shim.Named(callee, "structuredClone"):
+		case len(args) == 1 && c.global("structuredClone") && shim.Named(callee, "structuredClone"):
 			o, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
@@ -335,7 +397,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			cloned := cloneShape(o, map[*int]value{})
 			cloned.id = c.apply(x, ir.Clone, o).id
 			return cloned, nil
-		case len(args) == 2 && !c.locals["Object"] && method(x, "Object", "hasOwn"):
+		case len(args) == 2 && c.global("Object") && method(x, "Object", "hasOwn"):
 			o, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
@@ -347,7 +409,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if o.fields != nil && k.fields == nil {
 				return c.apply(x, ir.HasOwn, o, k), nil
 			}
-		case len(args) == 1 && !c.locals["Number"] && shim.Named(x.Expression(), "Number"):
+		case len(args) == 1 && c.global("Number") && shim.Named(x.Expression(), "Number"):
 			v, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
@@ -355,13 +417,13 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if v.fields == nil {
 				return c.apply(x, ir.ToNumber, v), nil
 			}
-		case len(args) == 1 && !c.locals["Number"] && method(x, "Number", "isNaN"):
+		case len(args) == 1 && c.global("Number") && method(x, "Number", "isNaN"):
 			v, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
 			}
 			return c.apply(x, ir.IsNaN, v), nil
-		case len(args) == 2 && !c.locals["Object"] && method(x, "Object", "is"):
+		case len(args) == 2 && c.global("Object") && method(x, "Object", "is"):
 			a, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
@@ -398,7 +460,7 @@ func (c *compiler) arrayLiteral(x *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if v.fields != nil {
+			if v.fields != nil || v.fn != nil {
 				return value{}, c.fail(c.at(item), "unsupported nested array element")
 			}
 			c.apply(item, ir.Push, a, v)

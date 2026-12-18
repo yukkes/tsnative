@@ -76,3 +76,16 @@ func TestBuiltinShadow(t *testing.T) {
 		}
 	}
 }
+
+func TestCallBoundary(t *testing.T) {
+	for _, src := range []string{
+		"const n=1; console.log(++n)",
+		"function again(){return again()} again()",
+		"const f=(...args: number[])=>1; f(1)",
+		"const f=()=>x; f(); const x=1",
+	} {
+		if p, e := Compile("calls.ts", src); e == nil || p != nil {
+			t.Fatal(src, p, e)
+		}
+	}
+}

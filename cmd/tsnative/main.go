@@ -53,7 +53,7 @@ func compile(path, output string) error {
 	if e != nil {
 		return e
 	}
-	p, e := front.Compile(path, string(data))
+	p, e := front.CompileWithAdapter(path, string(data), os.Getenv("TSNATIVE_KEY_ADAPTER"))
 	if e != nil {
 		return e
 	}

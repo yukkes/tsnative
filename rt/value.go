@@ -10,6 +10,7 @@ const (
 	ObjectKind
 	BooleanKind
 	ArrayKind
+	FunctionKind
 )
 
 type Value struct {
@@ -36,3 +37,22 @@ func Number(n float64) Value    { return Value{kind: NumberKind, number: n} }
 func Reference(o *Object) Value { return Value{kind: ObjectKind, object: o} }
 func (v Value) Number() float64 { return v.number }
 func (v Value) Object() *Object { return v.object }
+
+// FunctionToken supplies identity for statically resolved calls.
+func FunctionToken() Value { return Value{kind: FunctionKind, object: NewObject()} }
+func TypeOf(v Value) Value {
+	switch v.kind {
+	case UndefinedKind:
+		return String("undefined")
+	case StringKind:
+		return String("string")
+	case BooleanKind:
+		return String("boolean")
+	case NumberKind:
+		return String("number")
+	case FunctionKind:
+		return String("function")
+	default:
+		return String("object")
+	}
+}
