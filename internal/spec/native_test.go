@@ -272,10 +272,11 @@ func TestTypedReceiverAndTemplate(t *testing.T) {
 	}
 }
 
-func TestEnumAndOverloads(t *testing.T) {
+func TestDeclarationsAndParameters(t *testing.T) {
 	cli := compiler(t)
 	for _, tc := range []struct{ src, want string }{
 		{"console.log('\\uD800')", "�\n"},
+		{`function pattern({prefix,suffix}:{prefix:string,suffix:string}){return prefix+"*"+suffix} const obj={prefix:"a",suffix:"b"}; console.log(pattern(obj),pattern({prefix:"1",suffix:"2"}))`, "a*b 1*2\n"},
 		{"function f(a=0,...xs:number[]){console.log(a,xs.length,xs.join(','))} f(1,2,3); f()", "1 2 2,3\n0 0 \n"},
 		{"export const enum C { Less=-1, Equal=0, Greater=1 } console.log(C.Less,C.Equal,C.Greater)", "-1 0 1\n"},
 		{"enum C { A, B=4, C } const key:any='C';console.log(C[key], C[4], C[0], C['bad'])", "5 B A undefined\n"},
@@ -290,5 +291,22 @@ func TestEnumAndOverloads(t *testing.T) {
 		if e := compare(ref, execute(t, t.TempDir(), true, native(t, cli, tc.src))); e != nil {
 			t.Fatal(e)
 		}
+	}
+}
+
+func TestDeferredImport(t *testing.T) {
+	dir := stageFiles(t, map[string]string{
+		"input.ts": "import {read} from './b.ts';export const x='ready'; console.log(read())",
+		"b.ts":     "import {x} from './input.ts';export function read(){return x}",
+	})
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "ready\n"}) {
+		t.Fatal(ref)
+	}
+	if r := execute(t, dir, false, compiler(t), "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatal(r)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, filepath.Join(dir, "app"))); e != nil {
+		t.Fatal(e)
 	}
 }

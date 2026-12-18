@@ -54,6 +54,7 @@ type compiler struct {
 	jobs       []job
 	keyAdapter string
 	modules    map[string]exports
+	pending    map[string][]pendingImport
 	namespaces map[string]*cell
 	*source
 	*scope
@@ -195,6 +196,13 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		if b := c.lookup(x.Text()); b != nil {
 			return b.current, nil
+		}
+		for _, links := range c.pending {
+			for _, link := range links {
+				if link.src == c.source && link.name.Local == x.Text() {
+					return value{}, c.fail(c.at(x), "early read in module cycle: "+x.Text())
+				}
+			}
 		}
 		return value{}, c.fail(c.at(x), "unknown name "+x.Text())
 	case shim.Postfix:

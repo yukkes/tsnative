@@ -78,7 +78,7 @@ func (c *compiler) function(n *shim.Node) (value, error) {
 	}
 	params := parameters(n)
 	for i, param := range params {
-		if param.Name().Kind != shim.Identifier || (param.AsParameterDeclaration().DotDotDotToken != nil && (i != len(params)-1 || param.AsParameterDeclaration().Initializer != nil)) {
+		if _, ok := shim.ParameterBindings(param); !ok || (param.AsParameterDeclaration().DotDotDotToken != nil && (i != len(params)-1 || param.AsParameterDeclaration().Initializer != nil)) {
 			return value{}, c.fail(c.at(param), "unsupported parameter")
 		}
 	}
@@ -127,11 +127,17 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 		return value{}, e
 	}
 	for _, param := range parameters(fn.node) {
-		name := param.Name().Text()
-		if _, exists := c.names[name]; exists {
-			return value{}, c.fail(c.at(param), "duplicate parameter")
+		bindings, ok := shim.ParameterBindings(param)
+		if !ok {
+			return value{}, c.fail(c.at(param), "unsupported parameter")
 		}
-		c.names[name] = nil
+		for _, binding := range bindings {
+			name := binding.Name().Text()
+			if _, exists := c.names[name]; exists {
+				return value{}, c.fail(c.at(param), "duplicate parameter")
+			}
+			c.names[name] = nil
+		}
 	}
 	for i, param := range parameters(fn.node) {
 		var v value
@@ -157,7 +163,21 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 				return value{}, e
 			}
 		}
-		c.names[param.Name().Text()] = &cell{current: v, mutable: true}
+		bindings, _ := shim.ParameterBindings(param)
+		if param.Name().Kind != shim.Identifier && (v.fields == nil || v.array) {
+			return value{}, c.fail(c.at(param), "expected object argument")
+		}
+		for _, binding := range bindings {
+			field := v
+			if binding != param {
+				var e error
+				field, e = c.member(binding, v)
+				if e != nil {
+					return value{}, e
+				}
+			}
+			c.names[binding.Name().Text()] = &cell{current: field, mutable: true}
+		}
 	}
 	if body.Kind != shim.Block {
 		return c.expr(body)

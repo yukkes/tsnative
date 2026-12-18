@@ -15,6 +15,16 @@ import (
 // A nil export is ambiguous between distinct star re-exports.
 type exports map[string]*cell
 
+// A named back edge reserves the local name until its immutable export
+// is initialized. Closures retain the importing scope, so a later call
+// observes the resolved binding. Early reads still fail before emission.
+type pendingImport struct {
+	scope *scope
+	src   *source
+	pos   int
+	name  shim.ImportName
+}
+
 // A nil record denotes an active initializer. Reusing a completed record
 // preserves both initialization order and the identities of exported values.
 func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
@@ -97,6 +107,13 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 				return nil, c.fail(c.at(n), "duplicate export "+name.Text())
 			}
 			result[name.Text()] = c.names[name.Text()]
+			// Later statements in this very module can call an imported
+			// closure that reads this export before module completion.
+			for _, link := range c.pending[id] {
+				if link.name.Remote == name.Text() {
+					link.scope.names[link.name.Local] = result[name.Text()]
+				}
+			}
 		}
 	}
 	for _, name := range local {
@@ -111,6 +128,14 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 			result[key] = b
 		}
 	}
+	for _, link := range c.pending[id] {
+		b := result[link.name.Remote]
+		if b == nil || b.mutable {
+			return nil, link.src.fail(link.pos, "missing or ambiguous cycle export "+link.name.Remote)
+		}
+		link.scope.names[link.name.Local] = b
+	}
+	delete(c.pending, id)
 	c.modules[id] = result
 	return result, nil
 }
@@ -125,7 +150,7 @@ func (c *compiler) dependency(n *shim.Node, path string) (string, exports, error
 		return "", nil, c.fail(c.at(n), "unsupported module extension")
 	}
 	if deps, loaded := c.modules[id]; loaded {
-		if deps == nil {
+		if deps == nil && n.Kind != shim.Import {
 			return "", nil, c.fail(c.at(n), "unsupported module cycle: "+path)
 		}
 		return id, deps, nil
@@ -178,6 +203,9 @@ func (c *compiler) link(n *shim.Node) error {
 	if strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") {
 		var e error
 		id, deps, e = c.dependency(n, path)
+		if e == nil && deps == nil && len(names) == 0 {
+			return c.fail(c.at(n), "unsupported side-effect cycle: "+path)
+		}
 		if e != nil {
 			return e
 		}
@@ -198,6 +226,17 @@ func (c *compiler) link(n *shim.Node) error {
 	for _, name := range names {
 		if _, exists := c.names[name.Local]; exists {
 			return c.fail(c.at(n), "duplicate binding "+name.Local)
+		}
+		if deps == nil {
+			if name.Namespace {
+				return c.fail(c.at(n), "unsupported namespace cycle: "+path)
+			}
+			c.names[name.Local] = nil
+			if c.pending == nil {
+				c.pending = map[string][]pendingImport{}
+			}
+			c.pending[id] = append(c.pending[id], pendingImport{c.scope, c.source, c.at(n), name})
+			continue
 		}
 		b := deps[name.Remote]
 		if name.Namespace {

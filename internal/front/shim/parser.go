@@ -312,3 +312,22 @@ func Ambient(n *Node) bool {
 }
 
 const Enum = ast.KindEnumDeclaration
+
+// ParameterBindings returns a plain parameter or its shorthand object fields.
+func ParameterBindings(param *Node) ([]*Node, bool) {
+	name := param.Name()
+	if name.Kind == ast.KindIdentifier {
+		return []*Node{param}, true
+	}
+	if name.Kind != ast.KindObjectBindingPattern || param.AsParameterDeclaration().DotDotDotToken != nil {
+		return nil, false
+	}
+	elems := name.AsBindingPattern().Elements.Nodes
+	for _, el := range elems {
+		b := el.AsBindingElement()
+		if b.DotDotDotToken != nil || b.PropertyName != nil || b.Initializer != nil || el.Name().Kind != ast.KindIdentifier {
+			return nil, false
+		}
+	}
+	return elems, true
+}

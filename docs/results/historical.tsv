@@ -238,7 +238,7 @@ generics/type-arg-from-dyn	unsupported
 generics/type-param-name-clash	pass
 generics/typeparam-cast-func	unsupported
 generics/void-typearg	unsupported
-modules/circular-const-ref	unsupported
+modules/circular-const-ref	pass
 modules/computed-import-relative	unsupported
 modules/computed-import	unsupported
 modules/default-anonymous-function	unsupported

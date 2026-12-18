@@ -6,17 +6,18 @@ CGO disabled, GOWORK off, -trimpath and -buildvcs=false.
 
 ## Core
 
-[GitHub Actions run 50406994845](https://github.com/yukkes/tsnative/actions/runs/50406994845)
-verified 9d8c70f. All [30 native cases](native-core.tsv) matched archived
+[GitHub Actions run 50408716606](https://github.com/yukkes/tsnative/actions/runs/50408716606)
+verified e0eb626. All [30 native cases](native-core.tsv) matched archived
 stdout and passed independent comparisons with Node. Both static ELF
 checks passed. No optimized-mode or general TypeScript parity is implied.
 
 ## Historical sample
 
-The [per-ID results](historical.tsv) contain 26 exact native
-matches, 358 located compiler rejections and no missing cases, timeouts,
-crashes or mismatches among the programs that built. All 20 matches from c76c956 remain green. Six additional cases match,
-covering templates, enum lookup, re-exports and three object cases.
+The [per-ID results](historical.tsv) contain 27 exact native
+matches, 357 located compiler rejections and no missing cases, timeouts,
+crashes or mismatches among the programs that built. All 20 matches from c76c956 remain green.
+Seven additional cases match,
+covering templates, enum lookup, re-exports, a cyclic import and three object cases.
 This comparison uses archived stdout, empty stderr and exit 0. It does
 not execute the archived JavaScript, adapters or Go snapshots. The same
 offline key adapter as the core suite is enabled. The script verifies
@@ -50,11 +51,12 @@ From the TypeScript root, the following command exited 1.
 ```
 
 ```text
-src/compiler/core.ts:2392:29: unsupported parameter
+src/compiler/core.ts:19:52: unsupported expression
 ```
 
 The namespace import now resolves through the .js specifier and star
-re-exports. The compiler stops at object destructuring in patternText. The pinned conformance tree
+re-exports. Shorthand object parameters and delayed reads through named
+imports in cycles are supported. Initialization stops at new Map(). The pinned conformance tree
 contains 5,907 .ts and .tsx files. All 5,907 comparisons remain unrun.
 There is no candidate executable for library-layout verification.
 
