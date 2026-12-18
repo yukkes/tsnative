@@ -4,6 +4,12 @@ package ir
 type Builtin string
 
 const (
+	NotEqual Builtin = "NotEqual"
+	Keys     Builtin = "Keys"
+	Join     Builtin = "Join"
+	Clone    Builtin = "Clone"
+	Spread   Builtin = "Spread"
+
 	Missing      Builtin = "Missing"
 	NullValue    Builtin = "NullValue"
 	TrueValue    Builtin = "TrueValue"
@@ -30,6 +36,12 @@ const (
 )
 
 var arity = map[Builtin]int{
+	NotEqual: 2,
+	Keys:     1,
+	Join:     2,
+	Clone:    1,
+	Spread:   2,
+
 	Missing:      0,
 	NullValue:    0,
 	TrueValue:    0,

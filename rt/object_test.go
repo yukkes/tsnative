@@ -20,3 +20,29 @@ func TestObject(t *testing.T) {
 		}
 	}
 }
+func TestKeyOrder(t *testing.T) {
+	o := NewObject()
+	for _, key := range []string{"b", "01", "4294967295", "a", "10", "2", "4294967294"} {
+		o.Set(key, Null)
+	}
+	o.Set("01", Undefined)
+	o.Delete("b")
+	o.Set("b", Null)
+	got := Join(Keys(Reference(o)), String(","))
+	if got != String("2,10,4294967294,01,4294967295,a,b") {
+		t.Fatal(got)
+	}
+}
+func TestCloneGraph(t *testing.T) {
+	root := Plain()
+	child := List()
+	Hole(child)
+	Push(child, root)
+	Write(root, String("a"), child)
+	Write(root, String("b"), child)
+	copy := Clone(root)
+	a := Read(copy, String("a"))
+	if copy == root || a == child || a != Read(copy, String("b")) || Read(a, Number(1)) != copy || HasOwn(a, Number(0)) != Boolean(false) {
+		t.Fatal("broken graph")
+	}
+}

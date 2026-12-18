@@ -1,7 +1,13 @@
 package rt
 
+import (
+	"slices"
+	"strconv"
+)
+
 // Object keeps aliases on one shared set of own properties.
 type Object struct {
+	order []string
 	keys  map[string]int
 	slots []Value
 	free  []int
@@ -26,13 +32,35 @@ func (o *Object) Set(key string, value Value) {
 			o.slots = append(o.slots, Undefined)
 		}
 		o.keys[key] = i
+		o.order = append(o.order, key)
 	}
 	o.slots[i] = value
 }
 func (o *Object) Delete(key string) {
 	if i, ok := o.keys[key]; ok {
 		delete(o.keys, key)
+		pos := slices.Index(o.order, key)
+		o.order = slices.Delete(o.order, pos, pos+1)
 		o.slots[i] = Undefined
 		o.free = append(o.free, i)
 	}
+}
+
+// Keys returns a snapshot independent of slot reuse and Go map order.
+func (o *Object) Keys() []string {
+	var indices []uint32
+	var names []string
+	for _, key := range o.order {
+		if i, ok := index(key); ok {
+			indices = append(indices, i)
+		} else {
+			names = append(names, key)
+		}
+	}
+	slices.Sort(indices)
+	result := make([]string, 0, len(o.order))
+	for _, i := range indices {
+		result = append(result, strconv.FormatUint(uint64(i), 10))
+	}
+	return append(result, names...)
 }

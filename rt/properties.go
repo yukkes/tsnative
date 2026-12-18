@@ -54,7 +54,18 @@ func lookup(o, key Value) Lookup {
 	}
 	return o.Object().Get(k)
 }
-func Read(o, key Value) Value     { return lookup(o, key).Value }
-func HasOwn(o, key Value) Value   { return Boolean(lookup(o, key).Present) }
-func Delete(o, key Value) Value   { o.Object().Delete(key.primitiveString()); return Boolean(true) }
-func Write(o, key, v Value) Value { o.Object().Set(key.primitiveString(), v); return v }
+func Read(o, key Value) Value   { return lookup(o, key).Value }
+func HasOwn(o, key Value) Value { return Boolean(lookup(o, key).Present) }
+func Delete(o, key Value) Value { o.Object().Delete(key.primitiveString()); return Boolean(true) }
+func Write(o, key, v Value) Value {
+	if o.kind == ArrayKind {
+		i, ok := index(key.primitiveString())
+		if !ok {
+			panic("invalid array index")
+		}
+		o.array.Set(i, v)
+	} else {
+		o.Object().Set(key.primitiveString(), v)
+	}
+	return v
+}

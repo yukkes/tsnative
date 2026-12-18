@@ -57,8 +57,8 @@ See [workflow](../AGENTS.md) and the milestones below.
 | [x] | [N02 Presence and deletion](CARDS.md#n02) | T21 |
 | [x] | [N03 Array storage](CARDS.md#n03) | L05 |
 | [x] | [N04 UTF-16 operations](CARDS.md#n04) | N03 |
-| [ ] | [N05 Object widening and copies](CARDS.md#n05) | N01, N03 |
-| [ ] | [N06 Key order](CARDS.md#n06) | N02 |
+| [x] | [N05 Object widening and copies](CARDS.md#n05) | N01, N03 |
+| [x] | [N06 Key order](CARDS.md#n06) | N02 |
 | [ ] | [N07 Callable arguments](CARDS.md#n07) | N01, L04 |
 | [ ] | [N08 Enumeration observers](CARDS.md#n08) | N05, N06, N07 |
 | [ ] | [N09 Receiver dispatch](CARDS.md#n09) | N07 |

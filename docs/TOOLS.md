@@ -42,3 +42,8 @@ Reproduce the TSV from the checkout with the following commands.
 go test -count=1 -v ./internal/spec -run '^TestNativeCatalog$' > native.log
 awk '/NATIVE /{print $3"\t"$4}' native.log
 ```
+
+The [N06 audit](results/native-N06.tsv) on Linux amd64 with Go 1.27.5
+and Node 24.22.3 recorded 16 native passes, 14 unsupported, zero crashes
+and zero timeouts. All 16 also passed TestSpec against Node. N07 through
+N12 cover the remaining cases. This report covers the default compiler.

@@ -125,3 +125,8 @@ const (
 	Index     = ast.KindElementAccessExpression
 	In        = ast.KindInKeyword
 )
+const (
+	Assertion        = ast.KindAsExpression
+	SpreadAssignment = ast.KindSpreadAssignment
+	StrictNotEqual   = ast.KindExclamationEqualsEqualsToken
+)

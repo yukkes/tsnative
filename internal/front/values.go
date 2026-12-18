@@ -3,6 +3,8 @@ package front
 import (
 	"github.com/microsoft/typescript-go/tsnative"
 	"github.com/yukkes/tsnative/internal/ir"
+	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -19,7 +21,7 @@ func Compile(path, text string) (ir.Program, error) {
 	}
 	c := compiler{source: &s, bindings: map[string]value{}, locals: map[string]bool{}}
 	for _, n := range nodes {
-		for _, name := range []string{"console", "String", "Object", "Number", "undefined"} {
+		for _, name := range []string{"console", "String", "Object", "Number", "undefined", "structuredClone"} {
 			if shim.Shadows(n, name) {
 				c.locals[name] = true
 			}
@@ -34,6 +36,7 @@ func Compile(path, text string) (ir.Program, error) {
 }
 
 type value struct {
+	identity        *int
 	id              ir.ValueID
 	fields          map[string]value
 	array, isString bool
@@ -122,6 +125,8 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		return c.textValue(x, x.Text()), nil
 	case shim.Numeric:
 		return c.apply(x, ir.ToNumber, c.textValue(x, x.Text())), nil
+	case shim.Assertion:
+		return c.expr(x.Expression())
 	case shim.True:
 		return c.apply(x, ir.TrueValue), nil
 	case shim.False:
@@ -189,8 +194,21 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 	case shim.Object:
 		o := c.apply(x, ir.Plain)
 		o.fields = map[string]value{}
+		o.identity = new(int)
 		for _, prop := range x.AsObjectLiteralExpression().Properties.Nodes {
-			if prop.Kind != shim.FieldAssignment || prop.Name().Kind != shim.Identifier || prop.Name().Text() == "__proto__" {
+			if prop.Kind == shim.SpreadAssignment {
+				src, e := c.expr(prop.Expression())
+				if e != nil {
+					return value{}, e
+				}
+				if src.fields == nil || src.array {
+					return value{}, c.fail(c.at(prop), "unsupported spread")
+				}
+				maps.Copy(o.fields, src.fields)
+				c.apply(prop, ir.Spread, o, src)
+				continue
+			}
+			if prop.Kind != shim.FieldAssignment || (prop.Name().Kind != shim.Identifier && prop.Name().Kind != shim.Numeric && prop.Name().Kind != shim.String) || prop.Name().Text() == "__proto__" {
 				return value{}, c.fail(c.at(prop), "unsupported property")
 			}
 			key := prop.Name().Text()
@@ -219,27 +237,30 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return value{}, c.fail(c.at(x.Name()), "unknown field "+key)
 		}
 		v := c.apply(x, ir.Read, o, c.textValue(x, key))
-		v.fields, v.array, v.isString = field.fields, field.array, field.isString
+		v.fields, v.array, v.isString, v.identity = field.fields, field.array, field.isString, field.identity
 		return v, nil
 	case shim.Assignment:
 		b := x.AsBinaryExpression()
 		op := b.OperatorToken.Kind
 		if op == shim.Equals {
 			left := shim.Unwrap(b.Left)
-			if left.Kind != shim.Property || left.QuestionDotToken() != nil || left.Name().Kind != shim.Identifier {
+			if (left.Kind != shim.Property && left.Kind != shim.Index) || left.QuestionDotToken() != nil {
 				break
 			}
 			o, e := c.expr(left.Expression())
 			if e != nil {
 				return value{}, e
 			}
-			key := left.Name().Text()
-			if o.array || o.fields == nil || key == "__proto__" {
+			key, ok := assignmentKey(left, o.array)
+			if !ok || o.fields == nil || key == "__proto__" {
 				break
 			}
 			v, e := c.expr(b.Right)
 			if e != nil {
 				return value{}, e
+			}
+			if o.array && v.fields != nil {
+				break
 			}
 			o.fields[key] = v
 			c.apply(x, ir.Write, o, c.textValue(left, key), v)
@@ -256,6 +277,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if op == shim.In && z.array && a.fields == nil {
 			return c.apply(x, ir.HasOwn, z, a), nil
 		}
+		if op == shim.StrictNotEqual {
+			return c.apply(x, ir.NotEqual, a, z), nil
+		}
 		if op == shim.StrictEqual {
 			return c.apply(x, ir.Equal, a, z), nil
 		}
@@ -268,7 +292,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
-		if len(args) == 1 && callee.Kind == shim.Property && callee.QuestionDotToken() == nil && (shim.Named(callee.Name(), "push") || shim.Named(callee.Name(), "charCodeAt")) {
+		if len(args) == 1 && callee.Kind == shim.Property && callee.QuestionDotToken() == nil && (shim.Named(callee.Name(), "push") || shim.Named(callee.Name(), "join") || shim.Named(callee.Name(), "charCodeAt")) {
 			o, e := c.expr(callee.Expression())
 			if e != nil {
 				return value{}, e
@@ -276,6 +300,11 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			arg, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
+			}
+			if o.array && shim.Named(callee.Name(), "join") && arg.isString {
+				v := c.apply(x, ir.Join, o, arg)
+				v.isString = true
+				return v, nil
 			}
 			if o.array && shim.Named(callee.Name(), "push") && arg.fields == nil {
 				return c.apply(x, ir.Push, o, arg), nil
@@ -286,6 +315,26 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			break
 		}
 		switch {
+		case len(args) == 1 && !c.locals["Object"] && method(x, "Object", "keys"):
+			o, e := c.expr(args[0])
+			if e != nil {
+				return value{}, e
+			}
+			if o.fields == nil || o.array {
+				break
+			}
+			a := c.apply(x, ir.Keys, o)
+			a.array = true
+			a.fields = map[string]value{}
+			return a, nil
+		case len(args) == 1 && !c.locals["structuredClone"] && shim.Named(callee, "structuredClone"):
+			o, e := c.expr(args[0])
+			if e != nil {
+				return value{}, e
+			}
+			cloned := cloneShape(o, map[*int]value{})
+			cloned.id = c.apply(x, ir.Clone, o).id
+			return cloned, nil
 		case len(args) == 2 && !c.locals["Object"] && method(x, "Object", "hasOwn"):
 			o, e := c.expr(args[0])
 			if e != nil {
@@ -356,4 +405,44 @@ func (c *compiler) arrayLiteral(x *shim.Node) (value, error) {
 		}
 	}
 	return a, nil
+}
+
+// Restrict computed writes to literal keys until dynamic shapes are tracked.
+func assignmentKey(left *shim.Node, array bool) (string, bool) {
+	if left.Kind == shim.Property {
+		if array || left.Name().Kind != shim.Identifier {
+			return "", false
+		}
+		return left.Name().Text(), true
+	}
+	key := shim.Unwrap(left.AsElementAccessExpression().ArgumentExpression)
+	if key.Kind != shim.Numeric && key.Kind != shim.String {
+		return "", false
+	}
+	k := key.Text()
+	if !array {
+		return k, true
+	}
+	n, e := strconv.ParseUint(k, 10, 32)
+	return k, e == nil && n < 1<<32-1 && strconv.FormatUint(n, 10) == k
+}
+
+// Clone compile-time shapes separately from the runtime data. Both preserve
+// shared children and cycles while isolating later changes to the source.
+func cloneShape(src value, seen map[*int]value) value {
+	if src.fields == nil {
+		return src
+	}
+	if src.array {
+		return value{array: true, fields: map[string]value{}}
+	}
+	if v, ok := seen[src.identity]; ok {
+		return v
+	}
+	dst := value{identity: new(int), fields: map[string]value{}}
+	seen[src.identity] = dst
+	for k, child := range src.fields {
+		dst.fields[k] = cloneShape(child, seen)
+	}
+	return dst
 }
