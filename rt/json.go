@@ -8,7 +8,9 @@ import (
 
 func quoteJSON(b *strings.Builder, s string) {
 	b.WriteByte('"')
-	for _, r := range s {
+	for len(s) > 0 {
+		r, n := jsRune(s)
+		s = s[n:]
 		switch r {
 		case '"', '\\':
 			b.WriteByte('\\')
@@ -24,7 +26,7 @@ func quoteJSON(b *strings.Builder, s string) {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if r < 32 {
+			if r < 32 || r >= 0xd800 && r <= 0xdfff {
 				fmt.Fprintf(b, "\\u%04x", r)
 			} else {
 				b.WriteRune(r)

@@ -14,6 +14,13 @@ func ModuleID(importer, spec string, line, column int) (string, error) {
 	path, err := filepath.Abs(filepath.Join(filepath.Dir(importer), spec))
 	if err == nil {
 		var info os.FileInfo
+		// TypeScript resolves a relative JavaScript specifier to its source.
+		if strings.HasSuffix(path, ".js") {
+			candidate := strings.TrimSuffix(path, ".js") + ".ts"
+			if _, statErr := os.Stat(candidate); !os.IsNotExist(statErr) {
+				path = candidate
+			}
+		}
 		info, err = os.Stat(path)
 		if err == nil && !info.Mode().IsRegular() {
 			err = fmt.Errorf("not a regular module")

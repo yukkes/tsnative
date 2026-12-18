@@ -7,7 +7,7 @@ See [workflow](../AGENTS.md) and the milestones below.
 | --- | --- | --- |
 | [x] | [C01 Index core contracts](../spec/README.md) | None |
 | [x] | [C02 Replay the core suite on Node](../scripts/oracle.py) | C01 |
-| [ ] | [B01 Record the pinned baseline environment](CARDS.md#b01) | C02 |
+| [x] | [B01 Record the pinned baseline environment](CARDS.md#b01) | C02 |
 | [ ] | [B02 Measure the reference build](CARDS.md#b02) | B01 |
 | [x] | [T01 Bootstrap Go](CARDS.md#t01) | C02 |
 | [x] | [A01 Enforce package direction](CARDS.md#a01) | T01 |

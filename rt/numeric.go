@@ -25,7 +25,7 @@ func IsNaN(a Value) Value  { return Boolean(a.kind == NumberKind && math.IsNaN(a
 func Negate(a Value) Value { return Number(-ToNumber(a).number) }
 func Add(a, b Value) Value {
 	if a.kind == StringKind || b.kind == StringKind {
-		return String(a.primitiveString() + b.primitiveString())
+		return String(concat(a.primitiveString(), b.primitiveString()))
 	}
 	return Number(ToNumber(a).number + ToNumber(b).number)
 }
@@ -76,6 +76,9 @@ func parseNumber(input string) float64 {
 	return f
 }
 func (v Value) primitiveString() string {
+	if v.kind == StringKind {
+		return v.text
+	}
 	if v.kind == NumberKind && v.number == 0 {
 		return "0"
 	}
@@ -84,7 +87,7 @@ func (v Value) primitiveString() string {
 func (v Value) Display() string {
 	switch v.kind {
 	case StringKind:
-		return v.text
+		return displayText(v.text)
 	case BooleanKind:
 		return strconv.FormatBool(v.number != 0)
 	case NullKind:
@@ -107,3 +110,5 @@ func (v Value) Display() string {
 		panic("unsupported object display")
 	}
 }
+
+func Multiply(a, b Value) Value { return Number(ToNumber(a).number * ToNumber(b).number) }

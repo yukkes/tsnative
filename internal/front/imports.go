@@ -2,13 +2,17 @@ package front
 
 import (
 	"fmt"
-	"github.com/microsoft/typescript-go/tsnative"
-	"github.com/yukkes/tsnative/internal/ir"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/microsoft/typescript-go/tsnative"
+	"github.com/yukkes/tsnative/internal/ir"
 )
 
+// A nil export is ambiguous between distinct star re-exports.
 type exports map[string]*cell
 
 // A nil record denotes an active initializer. Reusing a completed record
@@ -25,31 +29,140 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 	if e := c.enter(nodes, nil); e != nil {
 		return nil, e
 	}
+	result, stars := exports{}, exports{}
+	var local []shim.ImportName
+	// Imports and re-exports both schedule dependencies in source order.
 	for _, n := range nodes {
-		if n.Kind == shim.Import {
+		switch n.Kind {
+		case shim.Import:
 			if e := c.link(n); e != nil {
 				return nil, e
 			}
+		case shim.Export:
+			list, ok := shim.Exports(n)
+			if !ok {
+				return nil, c.fail(c.at(n), "unsupported export")
+			}
+			if list.TypeOnly {
+				continue
+			}
+			if list.Path == "" {
+				local = append(local, list.Names...)
+				continue
+			}
+			_, deps, e := c.dependency(n, list.Path)
+			if e != nil {
+				return nil, e
+			}
+			if list.Star {
+				for key, binding := range deps {
+					if key == "default" {
+						continue
+					}
+					if prior, exists := stars[key]; exists && prior != binding {
+						stars[key] = nil
+					} else {
+						stars[key] = binding
+					}
+				}
+			}
+			for _, name := range list.Names {
+				b := deps[name.Remote]
+				if b == nil {
+					return nil, c.fail(c.at(n), "missing or ambiguous export "+name.Remote)
+				}
+				if result[name.Local] != nil {
+					return nil, c.fail(c.at(n), "duplicate export "+name.Local)
+				}
+				result[name.Local] = b
+			}
 		}
 	}
-	result := exports{}
 	for _, n := range nodes {
-		if n.Kind == shim.Import {
+		if shim.Ambient(n) || n.Kind == shim.Import || n.Kind == shim.Export {
 			continue
 		}
 		if e := c.statement(n); e != nil {
 			return nil, e
 		}
-		if n.Kind == shim.Function && shim.Exported(n) {
-			result[n.Name().Text()] = c.names[n.Name().Text()]
+		var name *shim.Node
+		switch n.Kind {
+		case shim.Enum, shim.Class, shim.Function:
+			name = n.Name()
+		case shim.Variable:
+			name, _ = shim.Const(n)
 		}
-		if n.Kind == shim.Variable && shim.Exported(n) {
-			name, _ := shim.Const(n)
+		if name != nil && shim.Exported(n) {
+			if result[name.Text()] != nil {
+				return nil, c.fail(c.at(n), "duplicate export "+name.Text())
+			}
 			result[name.Text()] = c.names[name.Text()]
+		}
+	}
+	for _, name := range local {
+		b := c.names[name.Remote]
+		if b == nil || b.mutable || result[name.Local] != nil {
+			return nil, c.fail(0, "unsupported local export "+name.Remote)
+		}
+		result[name.Local] = b
+	}
+	for key, b := range stars {
+		if result[key] == nil {
+			result[key] = b
 		}
 	}
 	c.modules[id] = result
 	return result, nil
+}
+
+func (c *compiler) dependency(n *shim.Node, path string) (string, exports, error) {
+	at := c.span(c.at(n))
+	id, e := ModuleID(c.path, path, at.Line, at.Column)
+	if e != nil {
+		return "", nil, e
+	}
+	if filepath.Ext(id) != ".ts" {
+		return "", nil, c.fail(c.at(n), "unsupported module extension")
+	}
+	if deps, loaded := c.modules[id]; loaded {
+		if deps == nil {
+			return "", nil, c.fail(c.at(n), "unsupported module cycle: "+path)
+		}
+		return id, deps, nil
+	}
+	b, e := os.ReadFile(id)
+	if e != nil {
+		return "", nil, e
+	}
+	src := &source{path: id, text: string(b)}
+	nodes, e := src.parse()
+	if e != nil {
+		return "", nil, e
+	}
+	deps, e := c.module(src, nodes)
+	return id, deps, e
+}
+
+// Only immutable exports are admitted. Materialize a single namespace
+// object per resolved file with a deterministic field order.
+func (c *compiler) namespace(n *shim.Node, id string, deps exports) *cell {
+	if cached := c.namespaces[id]; cached != nil {
+		return cached
+	}
+	obj := c.apply(n, ir.Plain)
+	obj.namespace = true
+	obj.fields = map[string]value{}
+	obj.identity = new(int)
+	for _, key := range slices.Sorted(maps.Keys(deps)) {
+		b := deps[key]
+		if b == nil {
+			continue
+		}
+		obj.fields[key] = b.current
+		c.apply(n, ir.Write, obj, c.textValue(n, key), b.current)
+	}
+	c.namespaces[id] = &cell{current: obj}
+	return c.namespaces[id]
 }
 
 func (c *compiler) link(n *shim.Node) error {
@@ -57,35 +170,16 @@ func (c *compiler) link(n *shim.Node) error {
 	if !ok {
 		return c.fail(c.at(n), "unsupported import")
 	}
+	if path == "" && names == nil {
+		return nil
+	}
 	var deps exports
+	var id string
 	if strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") {
-		at := c.span(c.at(n))
-		id, e := ModuleID(c.path, path, at.Line, at.Column)
+		var e error
+		id, deps, e = c.dependency(n, path)
 		if e != nil {
 			return e
-		}
-		if filepath.Ext(id) != ".ts" {
-			return c.fail(c.at(n), "unsupported module extension")
-		}
-		var loaded bool
-		deps, loaded = c.modules[id]
-		if loaded && deps == nil {
-			return c.fail(c.at(n), "unsupported module cycle: "+path)
-		}
-		if !loaded {
-			b, e := os.ReadFile(id)
-			if e != nil {
-				return e
-			}
-			src := &source{path: id, text: string(b)}
-			nodes, e := src.parse()
-			if e != nil {
-				return e
-			}
-			deps, e = c.module(src, nodes)
-			if e != nil {
-				return e
-			}
 		}
 	} else {
 		if len(names) == 0 {
@@ -93,7 +187,7 @@ func (c *compiler) link(n *shim.Node) error {
 		}
 		deps = exports{}
 		for _, name := range names {
-			if path+"#"+name.Remote != c.keyAdapter {
+			if name.Namespace || path+"#"+name.Remote != c.keyAdapter {
 				return c.fail(c.at(n), fmt.Sprintf("unsupported import %q from %q", name.Remote, path))
 			}
 			v := c.apply(n, ir.FunctionToken)
@@ -106,8 +200,11 @@ func (c *compiler) link(n *shim.Node) error {
 			return c.fail(c.at(n), "duplicate binding "+name.Local)
 		}
 		b := deps[name.Remote]
+		if name.Namespace {
+			b = c.namespace(n, id, deps)
+		}
 		if b == nil {
-			return c.fail(c.at(n), "missing export "+name.Remote+" from "+path)
+			return c.fail(c.at(n), "missing or ambiguous export "+name.Remote+" from "+path)
 		}
 		c.names[name.Local] = b
 	}

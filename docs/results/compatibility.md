@@ -13,11 +13,10 @@ checks passed. No optimized-mode or general TypeScript parity is implied.
 
 ## Historical sample
 
-Use the candidate checkout containing this report, with exported function
-support. The [per-ID results](historical.tsv) contain 20 exact native
-matches, 364 located compiler rejections and no missing cases, timeouts,
-crashes or mismatches among the programs that built. No prior complete
-tsnative historical score exists to establish a regression count.
+The [per-ID results](historical.tsv) contain 26 exact native
+matches, 358 located compiler rejections and no missing cases, timeouts,
+crashes or mismatches among the programs that built. All 20 matches from c76c956 remain green. Six additional cases match,
+covering templates, enum lookup, re-exports and three object cases.
 This comparison uses archived stdout, empty stderr and exit 0. It does
 not execute the archived JavaScript, adapters or Go snapshots. The same
 offline key adapter as the core suite is enabled. The script verifies
@@ -51,11 +50,11 @@ From the TypeScript root, the following command exited 1.
 ```
 
 ```text
-src/tsc/tsc.ts:1:1: unsupported import
+src/compiler/core.ts:2392:29: unsupported parameter
 ```
 
-The entry imports a namespace from a .js specifier that resolves to a
-TypeScript barrel with star re-exports. The pinned conformance tree
+The namespace import now resolves through the .js specifier and star
+re-exports. The compiler stops at object destructuring in patternText. The pinned conformance tree
 contains 5,907 .ts and .tsx files. All 5,907 comparisons remain unrun.
 There is no candidate executable for library-layout verification.
 
@@ -67,11 +66,11 @@ below is relative to that checkout.
 ```
 
 ```text
-packages/coding-agent/src/config.ts:28:1: unsupported declaration
+packages/coding-agent/src/config.ts:1:1: unsupported import "accessSync" from "fs"
 ```
 
-The first unsupported declaration is an ambient boolean constant. The
-entry also needs Node host bindings. The wrapper lists 44 mock scenarios.
+Ambient declarations are erased. The first unresolved host binding is
+accessSync from the Node file system module. The wrapper lists 44 mock scenarios.
 All 44 and the upstream tests remain unrun. No live providers were used.
 Performance ratios are unknown. The [reference tree discrepancy](B01.md)
 and the absence of candidate application binaries prevent paired trials.

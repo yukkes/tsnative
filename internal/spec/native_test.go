@@ -224,3 +224,71 @@ func TestImportedClosure(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestModuleBarrel(t *testing.T) {
+	cli := compiler(t)
+	dir := stageFiles(t, map[string]string{
+		"input.ts": "import * as lib from './index.js'; import { obj } from './state.ts'; import * as again from './index.ts'; console.log(lib.say('ok'), lib.obj===obj, lib===again)",
+		"index.ts": "export * from './state.js';export {greet as say} from './state.js';export type {Ignored} from './missing.js'",
+		"state.ts": "import type {Config} from './index.js'; console.log('init'); export const obj={x:1};export function greet(s:string){return 'hi '+s}",
+	})
+	if r := execute(t, dir, false, cli, "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatal(r)
+	}
+	if r := execute(t, t.TempDir(), true, filepath.Join(dir, "app")); r != (result{stdout: "init\nhi ok true true\n"}) {
+		t.Fatal(r)
+	}
+}
+
+func TestExportedFields(t *testing.T) {
+	cli := compiler(t)
+	files := map[string]string{
+		"state.ts": "export class Counter { n=2; inc(){this.n++} } export const double=(n:number)=>n*2",
+		"lib.ts":   "export * from './state.ts';export {double as twice} from './state.ts'",
+		"input.ts": "import * as lib from './lib.ts';import {Counter} from './lib.ts';const a=new Counter();const b=new Counter();a.inc();console.log(`a=${a.n}, b=${lib.twice(b.n)}`)",
+	}
+	dir := stageFiles(t, files)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "a=3, b=4\n"}) {
+		t.Fatal(ref)
+	}
+	if r := execute(t, dir, false, cli, "build", "input.ts", "-o", "app"); r != (result{}) {
+		t.Fatal(r)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, filepath.Join(dir, "app"))); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestTypedReceiverAndTemplate(t *testing.T) {
+	src := "const o={f(this:{s:string}, a:string){return a+this.s}};const f=o.f;const hi='\\uD83D';const lo='\\uDE00';console.log(f.call({s:'ok'},'a'),o.f.call({s:'ok'},'b'),`\u0024{hi}\u0024{lo}`==='😀',`\u0024{hi} \u0024{lo}`.length)"
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+	ref := execute(t, dir, false, "node", "input.ts")
+	if ref != (result{stdout: "aok bok true 3\n"}) {
+		t.Fatal(ref)
+	}
+	if e := compare(ref, execute(t, t.TempDir(), true, native(t, compiler(t), src))); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestEnumAndOverloads(t *testing.T) {
+	cli := compiler(t)
+	for _, tc := range []struct{ src, want string }{
+		{"console.log('\\uD800')", "�\n"},
+		{"function f(a=0,...xs:number[]){console.log(a,xs.length,xs.join(','))} f(1,2,3); f()", "1 2 2,3\n0 0 \n"},
+		{"export const enum C { Less=-1, Equal=0, Greater=1 } console.log(C.Less,C.Equal,C.Greater)", "-1 0 1\n"},
+		{"enum C { A, B=4, C } const key:any='C';console.log(C[key], C[4], C[0], C['bad'])", "5 B A undefined\n"},
+		{"function f(x:string):string; function f(x:number):number; function f(x:any){return x} let x:number|undefined;console.log(f(3),x)", "3 undefined\n"},
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "input.ts"), []byte(tc.src), 0600)
+		ref := execute(t, dir, false, "node", "--experimental-transform-types", "--no-warnings", "input.ts")
+		if ref != (result{stdout: tc.want}) {
+			t.Fatal(ref)
+		}
+		if e := compare(ref, execute(t, t.TempDir(), true, native(t, cli, tc.src))); e != nil {
+			t.Fatal(e)
+		}
+	}
+}

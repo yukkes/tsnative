@@ -38,3 +38,16 @@ func TestUnits(t *testing.T) {
 		t.Fatal("noncanonical key")
 	}
 }
+
+func TestSurrogateBoundary(t *testing.T) {
+	hi, lo := String("\xed\xa0\xbd"), String("\xed\xb8\x80")
+	if Length(hi) != Number(1) || CharCode(lo, Number(0)) != Number(56832) {
+		t.Fatal("lone unit lost")
+	}
+	if Add(hi, lo) != String("😀") || Add(Add(hi, String(" ")), lo).Display() != "� �" {
+		t.Fatal("surrogate boundary")
+	}
+	if Stringify(hi) != String(`"\ud83d"`) {
+		t.Fatal("JSON escape")
+	}
+}

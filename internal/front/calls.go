@@ -27,9 +27,12 @@ func (s *scope) lookup(name string) *cell {
 func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 	c.scope = &scope{parent: parent, names: map[string]*cell{}}
 	for _, n := range nodes {
+		if shim.Ambient(n) {
+			continue
+		}
 		var name *shim.Node
 		switch n.Kind {
-		case shim.Class, shim.Function:
+		case shim.Enum, shim.Class, shim.Function:
 			name = n.Name()
 		case shim.Variable:
 			name, _, _ = shim.Local(n)
@@ -45,6 +48,9 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 		c.names[name.Text()] = nil
 	}
 	for _, n := range nodes {
+		if shim.Ambient(n) {
+			continue
+		}
 		if n.Kind == shim.Function {
 			v, e := c.function(n)
 			if e != nil {
@@ -70,8 +76,9 @@ func (c *compiler) function(n *shim.Node) (value, error) {
 	if (n.Modifiers() != nil && !shim.Exported(n)) || n.Body() == nil {
 		return value{}, c.fail(c.at(n), "unsupported function")
 	}
-	for _, param := range n.Parameters() {
-		if param.Name().Kind != shim.Identifier || param.AsParameterDeclaration().DotDotDotToken != nil {
+	params := parameters(n)
+	for i, param := range params {
+		if param.Name().Kind != shim.Identifier || (param.AsParameterDeclaration().DotDotDotToken != nil && (i != len(params)-1 || param.AsParameterDeclaration().Initializer != nil)) {
 			return value{}, c.fail(c.at(param), "unsupported parameter")
 		}
 	}
@@ -119,16 +126,26 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	if e := c.enter(stmts, fn.env); e != nil {
 		return value{}, e
 	}
-	for _, param := range fn.node.Parameters() {
+	for _, param := range parameters(fn.node) {
 		name := param.Name().Text()
 		if _, exists := c.names[name]; exists {
 			return value{}, c.fail(c.at(param), "duplicate parameter")
 		}
 		c.names[name] = nil
 	}
-	for i, param := range fn.node.Parameters() {
+	for i, param := range parameters(fn.node) {
 		var v value
-		if i < len(args) {
+		if param.AsParameterDeclaration().DotDotDotToken != nil {
+			v = c.apply(param, ir.List)
+			v.array = true
+			v.fields = map[string]value{}
+			for j := i; j < len(args); j++ {
+				if args[j].fields != nil || args[j].fn != nil {
+					return value{}, c.fail(c.at(param), "unsupported nested rest argument")
+				}
+				c.apply(param, ir.Push, v, args[j])
+			}
+		} else if i < len(args) {
 			v = args[i]
 		} else {
 			v = c.apply(param, ir.Missing)
@@ -154,18 +171,50 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	}
 	return c.apply(body, ir.Missing), nil
 }
-func (c *compiler) increment(x, operand *shim.Node) (value, error) {
+func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error) {
 	target := shim.Unwrap(operand)
-	if target.Kind != shim.Identifier {
+	var current value
+	var store func(value)
+	switch target.Kind {
+	case shim.Identifier:
+		b := c.lookup(target.Text())
+		if b == nil || !b.mutable {
+			return value{}, c.fail(c.at(target), "expected mutable binding")
+		}
+		current = b.current
+		store = func(v value) { b.current = v }
+	case shim.Property:
+		if target.QuestionDotToken() != nil || target.Name().Kind != shim.Identifier {
+			return value{}, c.fail(c.at(target), "unsupported increment target")
+		}
+		o, e := c.expr(target.Expression())
+		if e != nil {
+			return value{}, e
+		}
+		key := target.Name().Text()
+		field, ok := o.fields[key]
+		if o.namespace || !ok || field.getter {
+			return value{}, c.fail(c.at(target), "expected writable field")
+		}
+		current, e = c.member(target, o)
+		if e != nil {
+			return value{}, e
+		}
+		store = func(v value) { o.fields[key] = v; c.apply(target, ir.Write, o, c.textValue(target, key), v) }
+	default:
 		return value{}, c.fail(c.at(target), "unsupported increment target")
 	}
-	b := c.lookup(target.Text())
-	if b == nil || !b.mutable || b.current.fields != nil || b.current.fn != nil {
-		return value{}, c.fail(c.at(target), "expected mutable primitive")
+	if current.fields != nil || current.fn != nil {
+		return value{}, c.fail(c.at(target), "expected primitive")
 	}
+	before := c.apply(x, ir.ToNumber, current)
 	one := c.apply(x, ir.ToNumber, c.textValue(x, "1"))
-	b.current = c.apply(x, ir.Add, c.apply(x, ir.ToNumber, b.current), one)
-	return b.current, nil
+	after := c.apply(x, ir.Add, before, one)
+	store(after)
+	if postfix {
+		return before, nil
+	}
+	return after, nil
 }
 func (c *compiler) global(name string) bool {
 	for s := c.scope; s != nil; s = s.parent {
@@ -174,4 +223,13 @@ func (c *compiler) global(name string) bool {
 		}
 	}
 	return true
+}
+
+// TypeScript's leading this parameter describes the receiver only.
+func parameters(fn *shim.Node) []*shim.Node {
+	p := fn.Parameters()
+	if len(p) > 0 && shim.Named(p[0].Name(), "this") {
+		return p[1:]
+	}
+	return p
 }

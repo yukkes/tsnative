@@ -3,7 +3,6 @@ package rt
 import (
 	"math"
 	"strconv"
-	"unicode/utf16"
 )
 
 func Plain() Value      { return Reference(NewObject()) }
@@ -16,10 +15,10 @@ func Length(v Value) Value {
 	if v.kind == ArrayKind {
 		return Number(float64(v.array.Length()))
 	}
-	return Number(float64(len(utf16.Encode([]rune(v.text)))))
+	return Number(float64(len(units(v.text))))
 }
 func CharCode(s, idx Value) Value {
-	units := utf16.Encode([]rune(s.text))
+	units := units(s.text)
 	i := math.Trunc(ToNumber(idx).number)
 	if math.IsNaN(i) {
 		i = 0
@@ -30,8 +29,10 @@ func CharCode(s, idx Value) Value {
 	return Number(float64(units[int(i)]))
 }
 func SpreadString(a, s Value) Value {
-	for _, r := range s.text {
-		Push(a, String(string(r)))
+	for text := s.text; len(text) > 0; {
+		_, n := jsRune(text)
+		Push(a, String(text[:n]))
+		text = text[n:]
 	}
 	return a
 }

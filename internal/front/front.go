@@ -168,6 +168,12 @@ func (s *source) stringsOnly(nodes []*shim.Node) (ir.Program, error) {
 		p = append(p, ir.LogLine{Span: origin, Value: next})
 		next++
 	}
+	// Lone UTF-16 surrogates require the tagged runtime's display conversion.
+	for _, op := range p {
+		if lit, ok := op.(ir.String); ok && !utf8.ValidString(lit.Text) {
+			return nil, s.fail(0, "string requires UTF-16 output conversion")
+		}
+	}
 	return p, nil
 }
 

@@ -25,7 +25,7 @@ func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
 	if p, err := s.stringsOnly(nodes); err == nil {
 		return p, nil
 	}
-	c := compiler{source: &s, active: map[*shim.Node]bool{}, modules: map[string]exports{}, keyAdapter: keyAdapter}
+	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: keyAdapter}
 	if _, e := c.module(&s, nodes); e != nil {
 		return nil, e
 	}
@@ -36,6 +36,8 @@ func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
 }
 
 type value struct {
+	namespace       bool
+	enum            bool
 	getter          bool
 	class, proto    *class
 	keyAdapter      bool
@@ -52,6 +54,7 @@ type compiler struct {
 	jobs       []job
 	keyAdapter string
 	modules    map[string]exports
+	namespaces map[string]*cell
 	*source
 	*scope
 	active map[*shim.Node]bool
@@ -74,7 +77,12 @@ func (c *compiler) textValue(n *shim.Node, s string) value {
 	return value{id: id, isString: true}
 }
 func (c *compiler) statement(n *shim.Node) error {
+	if shim.Ambient(n) {
+		return nil
+	}
 	switch n.Kind {
+	case shim.Enum:
+		return c.enumeration(n)
 	case shim.Class:
 		return c.classDeclaration(n)
 	case shim.ForOf:
@@ -89,7 +97,13 @@ func (c *compiler) statement(n *shim.Node) error {
 		if c.names[name.Text()] != nil {
 			return c.fail(c.at(name), "duplicate binding "+name.Text())
 		}
-		v, e := c.expr(init)
+		var v value
+		var e error
+		if init == nil {
+			v = c.apply(n, ir.Missing)
+		} else {
+			v, e = c.expr(init)
+		}
 		if e != nil {
 			return e
 		}
@@ -97,7 +111,7 @@ func (c *compiler) statement(n *shim.Node) error {
 		return nil
 	case shim.Statement:
 		x := shim.Unwrap(n.Expression())
-		if x.Kind == shim.Delete || directCall(x) || x.Kind == shim.Assignment && x.AsBinaryExpression().OperatorToken.Kind == shim.Equals {
+		if x.Kind == shim.Postfix || x.Kind == shim.Prefix || x.Kind == shim.Delete || directCall(x) || x.Kind == shim.Assignment && x.AsBinaryExpression().OperatorToken.Kind == shim.Equals {
 			_, e := c.expr(x)
 			return e
 		}
@@ -134,6 +148,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		obj.fields = map[string]value{}
 		obj.identity = new(int)
 		obj.proto = b.current.class
+		if err := c.initialize(obj.proto, obj); err != nil {
+			return value{}, err
+		}
 		return obj, nil
 	case shim.Arrow:
 		return c.function(x)
@@ -143,7 +160,24 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return value{}, e
 		}
 		return c.apply(x, ir.TypeOf, v), nil
-	case shim.String:
+	case shim.Template:
+		t := x.AsTemplateExpression()
+		out := c.textValue(t.Head, t.Head.Text())
+		for _, node := range t.TemplateSpans.Nodes {
+			span := node.AsTemplateSpan()
+			v, e := c.expr(span.Expression)
+			if e != nil {
+				return value{}, e
+			}
+			if v.fields != nil || v.fn != nil {
+				return value{}, c.fail(c.at(node), "unsupported template conversion")
+			}
+			out = c.apply(node, ir.Add, out, v)
+			out = c.apply(node, ir.Add, out, c.textValue(span.Literal, span.Literal.Text()))
+		}
+		out.isString = true
+		return out, nil
+	case shim.PlainTemplate, shim.String:
 		return c.textValue(x, x.Text()), nil
 	case shim.Numeric:
 		return c.apply(x, ir.ToNumber, c.textValue(x, x.Text())), nil
@@ -163,10 +197,15 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return b.current, nil
 		}
 		return value{}, c.fail(c.at(x), "unknown name "+x.Text())
+	case shim.Postfix:
+		u := x.AsPostfixUnaryExpression()
+		if u.Operator == shim.Increment {
+			return c.increment(x, u.Operand, true)
+		}
 	case shim.Prefix:
 		u := x.AsPrefixUnaryExpression()
 		if u.Operator == shim.Increment {
-			return c.increment(x, u.Operand)
+			return c.increment(x, u.Operand, false)
 		}
 		if u.Operator == shim.Minus {
 			v, e := c.expr(u.Operand)
@@ -187,7 +226,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if !o.array {
+		if !o.array && !o.enum {
 			break
 		}
 		key, e := c.expr(x.AsElementAccessExpression().ArgumentExpression)
@@ -207,7 +246,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if o.fields == nil || o.array {
+		if o.fields == nil || o.array || o.namespace {
 			break
 		}
 		key := target.Name().Text()
@@ -301,7 +340,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			key, ok := assignmentKey(left, o.array)
-			if !ok || o.fields == nil || key == "__proto__" {
+			if !ok || o.namespace || o.fields == nil || key == "__proto__" {
 				break
 			}
 			v, e := c.expr(b.Right)
@@ -347,6 +386,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		if op == shim.StrictEqual {
 			return c.apply(x, ir.Equal, a, z), nil
+		}
+		if op == shim.Multiply && a.fields == nil && z.fields == nil {
+			return c.apply(x, ir.Multiply, a, z), nil
 		}
 		if op == shim.Plus && a.fields == nil && z.fields == nil {
 			return c.apply(x, ir.Add, a, z), nil

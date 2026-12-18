@@ -6,16 +6,20 @@ import (
 )
 
 type class struct {
-	base    *class
-	methods map[string]value
+	src          *source
+	env          *scope
+	fields       []*shim.Node
+	initializing bool
+	base         *class
+	methods      map[string]value
 }
 
 func (c *compiler) classDeclaration(n *shim.Node) error {
 	base, ok := shim.BaseClass(n)
-	if !ok || n.Modifiers() != nil {
+	if !ok || n.Modifiers() != nil && !shim.Exported(n) {
 		return c.fail(c.at(n), "unsupported class heritage or modifiers")
 	}
-	t := &class{methods: map[string]value{}}
+	t := &class{src: c.source, env: c.scope, methods: map[string]value{}}
 	if base != nil {
 		b := c.lookup(base.Text())
 		if b == nil || b.current.class == nil {
@@ -24,6 +28,10 @@ func (c *compiler) classDeclaration(n *shim.Node) error {
 		t.base = b.current.class
 	}
 	for _, member := range n.AsClassDeclaration().Members.Nodes {
+		if member.Kind == shim.ClassField && member.Modifiers() == nil && member.Name().Kind == shim.Identifier {
+			t.fields = append(t.fields, member)
+			continue
+		}
 		if member.Kind != shim.Method || member.Name().Kind != shim.Identifier {
 			return c.fail(c.at(member), "unsupported class member")
 		}
@@ -124,4 +132,37 @@ func (c *compiler) invokeWith(call *shim.Node, fn *closure, receiver *value, arg
 		args = append(append([]value{}, fn.prefix...), args...)
 	}
 	return c.activate(call, fn, args)
+}
+
+// Field initializers run once per instance in the class's defining scope.
+func (c *compiler) initialize(t *class, obj value) error {
+	if t == nil {
+		return nil
+	}
+	if t.initializing {
+		return c.fail(0, "unsupported recursive initializer")
+	}
+	t.initializing = true
+	src, env, receiver := c.source, c.scope, c.receiver
+	defer func() { t.initializing = false; c.source, c.scope, c.receiver = src, env, receiver }()
+	if err := c.initialize(t.base, obj); err != nil {
+		return err
+	}
+	c.source, c.scope, c.receiver = t.src, t.env, &obj
+	for _, field := range t.fields {
+		key := field.Name().Text()
+		var v value
+		if init := field.AsPropertyDeclaration().Initializer; init != nil {
+			var err error
+			v, err = c.expr(init)
+			if err != nil {
+				return err
+			}
+		} else {
+			v = c.apply(field, ir.Missing)
+		}
+		obj.fields[key] = v
+		c.apply(field, ir.Write, obj, c.textValue(field, key), v)
+	}
+	return nil
 }

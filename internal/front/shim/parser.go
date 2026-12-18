@@ -147,7 +147,10 @@ func Local(n *Node) (name, init *Node, mutable bool) {
 	l := n.AsVariableStatement().DeclarationList
 	if l.Flags&ast.NodeFlagsBlockScoped == ast.NodeFlagsLet && n.Modifiers() == nil && len(l.AsVariableDeclarationList().Declarations.Nodes) == 1 {
 		d := l.AsVariableDeclarationList().Declarations.Nodes[0].AsVariableDeclaration()
-		if d.Name().Kind == Identifier && d.Initializer != nil {
+		if d.Name().Kind == Identifier {
+			if d.Initializer == nil {
+				return d.Name(), nil, true
+			}
 			return d.Name(), Unwrap(d.Initializer), true
 		}
 	}
@@ -162,7 +165,10 @@ func Exported(n *Node) bool {
 	return len(mods) == 1 && mods[0].Kind == ast.KindExportKeyword
 }
 
-type ImportName struct{ Remote, Local string }
+type ImportName struct {
+	Remote, Local string
+	Namespace     bool
+}
 
 func Imports(n *Node) (string, []ImportName, bool) {
 	d := n.AsImportDeclaration()
@@ -174,6 +180,12 @@ func Imports(n *Node) (string, []ImportName, bool) {
 		return path, nil, true
 	}
 	clause := d.ImportClause.AsImportClause()
+	if clause.PhaseModifier == ast.KindTypeKeyword {
+		return "", nil, true
+	}
+	if clause.Name() == nil && clause.NamedBindings != nil && clause.NamedBindings.Kind == ast.KindNamespaceImport && clause.PhaseModifier == ast.KindUnknown {
+		return path, []ImportName{{Namespace: true, Local: clause.NamedBindings.Name().Text()}}, true
+	}
 	if clause.Name() != nil || clause.NamedBindings == nil || clause.NamedBindings.Kind != ast.KindNamedImports || clause.PhaseModifier != ast.KindUnknown {
 		return "", nil, false
 	}
@@ -188,7 +200,7 @@ func Imports(n *Node) (string, []ImportName, bool) {
 		if item.PropertyName != nil {
 			remote = item.PropertyName.Text()
 		}
-		names = append(names, ImportName{remote, local})
+		names = append(names, ImportName{Remote: remote, Local: local})
 	}
 	return path, names, true
 }
@@ -233,3 +245,70 @@ func LoopBinding(n *Node) *Node {
 	}
 	return decls[0].Name()
 }
+
+const Export = ast.KindExportDeclaration
+
+type ExportList struct {
+	Path           string
+	Names          []ImportName
+	Star, TypeOnly bool
+}
+
+func Exports(n *Node) (ExportList, bool) {
+	d := n.AsExportDeclaration()
+	var list ExportList
+	if d.IsTypeOnly {
+		list.TypeOnly = true
+		return list, true
+	}
+	if d.Attributes != nil {
+		return list, false
+	}
+	if d.ModuleSpecifier != nil {
+		if d.ModuleSpecifier.Kind != String {
+			return list, false
+		}
+		list.Path = d.ModuleSpecifier.Text()
+	}
+	if d.ExportClause == nil {
+		list.Star = true
+		return list, list.Path != ""
+	}
+	if d.ExportClause.Kind != ast.KindNamedExports {
+		return list, false
+	}
+	for _, spec := range d.ExportClause.AsNamedExports().Elements.Nodes {
+		item := spec.AsExportSpecifier()
+		if item.IsTypeOnly {
+			continue
+		}
+		local := item.Name().Text()
+		remote := local
+		if item.PropertyName != nil {
+			remote = item.PropertyName.Text()
+		}
+		list.Names = append(list.Names, ImportName{Local: local, Remote: remote})
+	}
+	return list, true
+}
+
+const (
+	ClassField    = ast.KindPropertyDeclaration
+	Postfix       = ast.KindPostfixUnaryExpression
+	Multiply      = ast.KindAsteriskToken
+	Template      = ast.KindTemplateExpression
+	PlainTemplate = ast.KindNoSubstitutionTemplateLiteral
+)
+
+func Ambient(n *Node) bool {
+	switch n.Kind {
+	case Function, Variable, Class, Enum:
+		if n.Kind == Function && n.Body() == nil {
+			return true
+		}
+		return n.ModifierFlags()&ast.ModifierFlagsAmbient != 0
+	}
+	return false
+}
+
+const Enum = ast.KindEnumDeclaration

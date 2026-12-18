@@ -30,7 +30,7 @@ basics/null-strict-eq	unsupported
 basics/nullish-check-scalar	unsupported
 basics/numbers	unsupported
 basics/strings	unsupported
-basics/template-joins	unsupported
+basics/template-joins	pass
 basics/typeof-own-type-validation	unsupported
 basics/void-and-typeof-chain	unsupported
 bindings/default-object-replaced	unsupported
@@ -165,7 +165,7 @@ dynamic/optional-funcs	unsupported
 dynamic/set-field-func	unsupported
 dynamic/struct-boundary	unsupported
 dynamic/struct-view-identity	unsupported
-enums/dynamic-index	unsupported
+enums/dynamic-index	pass
 expressions/add-object-primitive	unsupported
 expressions/add-short-circuited-optional	unsupported
 expressions/assign-conditional-value	unsupported
@@ -248,7 +248,7 @@ modules/json-import	unsupported
 modules/namespace-function-replaced	unsupported
 modules/namespace-value-branch	unsupported
 modules/package-type-named-like-global	unsupported
-modules/reexport	unsupported
+modules/reexport	pass
 modules/same-name-shapes	unsupported
 modules/type-only-import-order	unsupported
 node/byte-set	unsupported
@@ -296,10 +296,10 @@ objects/keyorder-record	unsupported
 objects/keyorder-static	unsupported
 objects/late-key-through-view	unsupported
 objects/literal-accessor	unsupported
-objects/method-explicit-this	unsupported
+objects/method-explicit-this	pass
 objects/methods	unsupported
 objects/narrow-and-widen-options	unsupported
-objects/narrow-copy-widen	unsupported
+objects/narrow-copy-widen	pass
 objects/narrowed-class-iface-write	unsupported
 objects/narrowed-dyn-prop-write	unsupported
 objects/narrowed-iface-prop-write	unsupported
@@ -327,7 +327,7 @@ objects/spread-dyn-optional-merge	unsupported
 objects/spread-expando	unsupported
 objects/spread-into-index-signature-order	pass
 objects/spread-keyorder-narrow	unsupported
-objects/spread-method	unsupported
+objects/spread-method	pass
 objects/spread-optional-convert	unsupported
 objects/spread-optional-merge	unsupported
 objects/spread-optional-source	unsupported

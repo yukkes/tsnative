@@ -4,6 +4,7 @@ package ir
 type Builtin string
 
 const (
+	Multiply      Builtin = "Multiply"
 	Stringify     Builtin = "Stringify"
 	FunctionToken Builtin = "FunctionToken"
 	TypeOf        Builtin = "TypeOf"
@@ -39,6 +40,7 @@ const (
 )
 
 var arity = map[Builtin]int{
+	Multiply:      2,
 	Stringify:     1,
 	FunctionToken: 0, TypeOf: 1,
 	NotEqual: 2,
