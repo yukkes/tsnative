@@ -51,3 +51,15 @@ func TestAlias(t *testing.T) {
 		}
 	}
 }
+
+func TestRawTemplate(t *testing.T) {
+	p, e := Lower("raw.ts", "console.log(String.raw /* gap */ `a\\n\\`b\r\nc`)")
+	if e != nil || len(p) != 2 || p[0].(ir.String).Text != "a\\n\\`b\nc" {
+		t.Fatal(p, e)
+	}
+	for _, src := range []string{"console.log(String.raw`a${x}`)", "console.log(tag`x`)", "console.log(String.raw`x`);const String={raw:'x'}", "console.log(`x`)"} {
+		if _, e := Lower("raw.ts", src); e == nil {
+			t.Error(src)
+		}
+	}
+}

@@ -62,9 +62,10 @@ func Lower(path, text string) (ir.Program, error) {
 	if e != nil {
 		return nil, e
 	}
-	shadow := false
+	shadow, localString := false, false
 	for _, n := range nodes {
-		if shim.ShadowsConsole(n) {
+		localString = localString || shim.Shadows(n, "String")
+		if shim.Shadows(n, "console") {
 			shadow = true
 		}
 	}
@@ -141,6 +142,14 @@ func Lower(path, text string) (ir.Program, error) {
 		lit := shim.Unwrap(arg)
 		pos := shim.Start(text, arg)
 		switch lit.Kind {
+		case shim.TaggedTemplate:
+			token := shim.RawTemplate(lit)
+			if token == nil || localString {
+				return nil, s.fail(pos, "unsupported tagged template")
+			}
+			raw := text[shim.Start(text, token)+1 : token.End()-1]
+			raw = strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
+			p = append(p, ir.String{Span: s.span(pos), ID: next, Text: raw})
 		case shim.String:
 			p = append(p, ir.String{Span: s.span(pos), ID: next, Text: lit.Text()})
 		case shim.Property:

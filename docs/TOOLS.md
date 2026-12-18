@@ -20,3 +20,15 @@ checkout is required. Go downloads dependencies on first use. The CLI
 needs Go on PATH to build programs. For object programs, keep the original
 checkout in place and build the compiler without -trimpath. The generated
 module uses a local replacement for rt during development. The resulting executable runs alone.
+
+## First clean CI run
+
+[Linux amd64 job 155238255284](https://github.com/yukkes/tsnative/actions/runs/50325228109/job/155238255284)
+checked out b2a0b3af6ac8eb19458ccd886c3da881b8da63f3 on 2026-12-18.
+TestSpec/basics/hello, TestSpec/basics/escapes, TestStaticHello and
+TestStaticAlias all passed. The job requires explicit PASS lines.
+
+Run `go test -count=1 -v ./internal/spec -run TestNativeCatalog` to audit
+every catalog entry. Count only NATIVE lines ending in pass as supported.
+A successful audit can include reported compiler rejections. TestSpec
+independently requires the promoted cases to compile and match Node.

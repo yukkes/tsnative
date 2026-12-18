@@ -23,7 +23,7 @@ See [workflow](../AGENTS.md) and the milestones below.
 | [x] | [A03 Guard deterministic output](CARDS.md#a03) | G02 |
 | [x] | [T08 Compare with Node](CARDS.md#t08) | A03 |
 | [x] | [T09 Verify static linking](CARDS.md#t09) | T08 |
-| [ ] | [T10 Automate the first gate](CARDS.md#t10) | T09 |
+| [x] | [T10 Automate the first gate](CARDS.md#t10) | T09 |
 | [x] | [T11 Record alias hazards](CARDS.md#t11) | T10 |
 | [x] | [T12 Represent absence](CARDS.md#t12) | T11 |
 | [x] | [T13 Prototype shared slots](CARDS.md#t13) | T12 |

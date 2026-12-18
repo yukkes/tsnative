@@ -31,16 +31,16 @@ func Unwrap(n *Node) *Node {
 	return n
 }
 func Named(n *Node, name string) bool { return n.Kind == ast.KindIdentifier && n.Text() == name }
-func ShadowsConsole(n *Node) bool {
+func Shadows(n *Node, name string) bool {
 	switch n.Kind {
 	case ast.KindVariableStatement:
 		for _, d := range n.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
-			if Named(d.Name(), "console") {
+			if Named(d.Name(), name) {
 				return true
 			}
 		}
 	case ast.KindFunctionDeclaration, ast.KindClassDeclaration:
-		return n.Name() != nil && Named(n.Name(), "console")
+		return n.Name() != nil && Named(n.Name(), name)
 	}
 	return false
 }
@@ -87,4 +87,19 @@ func Assign(n *Node) (left, right *Node) {
 		return nil, nil
 	}
 	return Unwrap(b.Left), Unwrap(b.Right)
+}
+
+const TaggedTemplate = ast.KindTaggedTemplateExpression
+
+// RawTemplate returns the literal token, including delimiters. The parser's
+// cooked text would lose the distinction between a backslash and an escape.
+func RawTemplate(n *Node) *Node {
+	tag := n.AsTaggedTemplateExpression()
+	prop := Unwrap(tag.Tag)
+	if tag.QuestionDotToken != nil || tag.TypeArguments != nil || prop.Kind != Property ||
+		prop.QuestionDotToken() != nil || !Named(Unwrap(prop.Expression()), "String") ||
+		!Named(prop.Name(), "raw") || tag.Template.Kind != ast.KindNoSubstitutionTemplateLiteral {
+		return nil
+	}
+	return tag.Template
 }

@@ -21,6 +21,6 @@ jobs:
         run: |
           set -eo pipefail
           go test -count=1 -v ./... | tee "$RUNNER_TEMP/tests.log"
-          for name in TestSpec/basics/hello TestSpec/basics/escapes TestSpec/objects/alias-read TestSpec/objects/alias-write TestStaticHello TestStaticAlias; do
+          for name in TestSpec/basics/hello TestSpec/basics/escapes TestSpec/values/raw TestSpec/objects/alias-read TestSpec/objects/alias-write TestStaticHello TestStaticAlias; do
             grep -F -- "--- PASS: $name (" "$RUNNER_TEMP/tests.log"
           done

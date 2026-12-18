@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+func stageFiles(t *testing.T, files map[string]string) string {
+	dir := t.TempDir()
+	for k, data := range files {
+		if k != "stdout" {
+			path := filepath.Join(dir, k)
+			if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+				t.Fatal(e)
+			}
+			write(t, path, []byte(data), 0600)
+		}
+	}
+	return dir
+}
 func replay(t *testing.T, cli, id string) {
 	b, e := os.ReadFile("../../spec/" + id + ".txtar")
 	if e != nil {
@@ -16,24 +29,11 @@ func replay(t *testing.T, cli, id string) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	stage := func() string {
-		dir := t.TempDir()
-		for k, data := range files {
-			if k != "stdout" {
-				path := filepath.Join(dir, k)
-				if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-					t.Fatal(e)
-				}
-				write(t, path, []byte(data), 0600)
-			}
-		}
-		return dir
-	}
-	ref := execute(t, stage(), false, "node", "--experimental-transform-types", "--no-warnings", "input.ts")
+	ref := execute(t, stageFiles(t, files), false, "node", "--experimental-transform-types", "--no-warnings", "input.ts")
 	if ref != (result{stdout: files["stdout"]}) {
 		t.Fatal(ref)
 	}
-	r := execute(t, stage(), false, cli, "build", "input.ts", "-o", "app")
+	r := execute(t, stageFiles(t, files), false, cli, "build", "input.ts", "-o", "app")
 	if r.status != 1 || !strings.Contains(r.stderr, "input.ts:") || !strings.Contains(r.stderr, "unsupported") {
 		t.Fatalf("unexpected compiler result %+v", r)
 	}

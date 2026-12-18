@@ -6,7 +6,8 @@ a native binary. The first target is a statically linked Linux amd64 program
 that runs without Node.js or an embedded JavaScript engine.
 
 > **Project status** — The CLI builds direct console.log calls with one string
-> literal or known string field each. A const object can have one string
+> literal, substitution-free String.raw template or known string field.
+> A const object can have one string
 > field and share updates through const aliases. See [tool setup](docs/TOOLS.md).
 
 ## From source to executable
