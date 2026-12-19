@@ -46,6 +46,7 @@ func Shadows(n *Node, name string) bool {
 }
 
 const (
+	Debugger  = ast.KindDebuggerStatement
 	Statement = ast.KindExpressionStatement
 	Call      = ast.KindCallExpression
 	Property  = ast.KindPropertyAccessExpression

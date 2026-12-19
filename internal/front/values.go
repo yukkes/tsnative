@@ -17,15 +17,27 @@ func Compile(path, text string) (ir.Program, error) {
 // CompileWithAdapter accepts an explicit package#export mapping to the
 // offline own-key enumeration adapter. An empty mapping disables packages.
 func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
+	return CompileWithOptions(path, text, CompileOptions{KeyAdapter: keyAdapter})
+}
+
+// CompileOptions supplies explicit compile-time policy for one program.
+type CompileOptions struct {
+	KeyAdapter string
+	// IgnoreDebugger omits debugger statements for execution without a
+	// JavaScript inspector. The default rejects them.
+	IgnoreDebugger bool
+}
+
+func CompileWithOptions(path, text string, options CompileOptions) (ir.Program, error) {
 	s := source{path: path, text: text}
 	nodes, e := s.parse()
 	if e != nil {
 		return nil, e
 	}
-	if p, err := s.stringsOnly(nodes); err == nil {
+	if p, err := s.stringsOnly(nodes, options.IgnoreDebugger); err == nil {
 		return p, nil
 	}
-	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: keyAdapter}
+	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: options.KeyAdapter, ignoreDebugger: options.IgnoreDebugger}
 	if _, e := c.module(&s, nodes); e != nil {
 		return nil, e
 	}
@@ -64,6 +76,7 @@ type compiler struct {
 	returnTarget    *returnRegion
 	jobs            []job
 	keyAdapter      string
+	ignoreDebugger  bool
 	modules         map[string]exports
 	pending         map[string][]pendingImport
 	namespaces      map[string]*cell
@@ -100,6 +113,8 @@ func (c *compiler) statement(n *shim.Node) error {
 			return c.fail(c.at(n), "unsupported abrupt module completion")
 		}
 		return e
+	case shim.Debugger:
+		return c.debuggerStatement(n)
 	case shim.Throw:
 		return c.throwStatement(n)
 	case shim.Enum:
@@ -144,6 +159,13 @@ func (c *compiler) statement(n *shim.Node) error {
 		return c.fail(c.at(n), "unsupported statement: "+strings.TrimSuffix(word, ";"))
 	}
 }
+func (c *compiler) debuggerStatement(n *shim.Node) error {
+	if !c.ignoreDebugger {
+		return c.fail(c.at(n), "unsupported statement: debugger")
+	}
+	return nil
+}
+
 func directCall(x *shim.Node) bool {
 	return x.Kind == shim.Call && x.QuestionDotToken() == nil && len(x.TypeArguments()) == 0
 }

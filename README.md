@@ -31,6 +31,9 @@ go build -o ./tsnative ./cmd/tsnative
 
 The Go toolchain runs on the build machine. Only the executable goes to the
 target machine. Programs that read external files still need those files.
+Pass --debugger=ignore after the output path to omit TypeScript debugger
+statements for execution without a JavaScript inspector. The default still
+rejects such statements.
 
 ## How the compiler reads TypeScript
 

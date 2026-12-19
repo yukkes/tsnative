@@ -12,8 +12,13 @@ tsnative build hello.ts -o hello
 | build | Yes | Compile without running the program |
 | hello.ts | Yes | One readable UTF-8 entry file |
 | -o hello | Yes | One executable destination |
+| --debugger=ignore | No | Omit TypeScript debugger statements |
 
-The initial grammar accepts exactly this order. Resolve both paths from the
+The arguments must be in this order. A reached debugger statement is rejected
+by default. With the optional flag, the statement has no runtime effect, as in
+ordinary Node execution without a debugger attached. This option does not
+provide a JavaScript inspector, breakpoints, or pausing on debugger attachment.
+Other statements are still checked normally. Resolve both paths from the
 caller's working directory before entering a temporary directory. Pass paths
 containing spaces to the Go process as individual arguments.
 

@@ -62,9 +62,9 @@ func Lower(path, text string) (ir.Program, error) {
 	if e != nil {
 		return nil, e
 	}
-	return s.stringsOnly(nodes)
+	return s.stringsOnly(nodes, false)
 }
-func (s *source) stringsOnly(nodes []*shim.Node) (ir.Program, error) {
+func (s *source) stringsOnly(nodes []*shim.Node, ignoreDebugger bool) (ir.Program, error) {
 	text := s.text
 	shadow, localString := false, false
 	for _, n := range nodes {
@@ -77,6 +77,9 @@ func (s *source) stringsOnly(nodes []*shim.Node) (ir.Program, error) {
 	bindings := map[string]binding{}
 	var next ir.ValueID
 	for _, n := range nodes {
+		if ignoreDebugger && n.Kind == shim.Debugger {
+			continue
+		}
 		start := shim.Start(text, n)
 		origin := s.span(start)
 		if n.Kind == shim.Variable {

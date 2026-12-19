@@ -96,6 +96,8 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 			}
 			return nil
 		}
+	case shim.Debugger:
+		return c.debuggerStatement(n)
 	case shim.Throw:
 		if _, args, ok := c.errorConstructor(n.Expression()); ok && (len(args) == 0 || c.isBranchExpression(args[0])) {
 			return nil

@@ -14,17 +14,21 @@ import (
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 func run(args []string, stderr io.Writer) int {
+	ignoreDebugger := len(args) == 5 && args[4] == "--debugger=ignore"
+	if ignoreDebugger {
+		args = args[:4]
+	}
 	if len(args) != 4 || args[0] != "build" || args[2] != "-o" || args[1] == "" || args[3] == "" || strings.HasPrefix(args[1], "-") || strings.HasPrefix(args[3], "-") {
-		fmt.Fprintln(stderr, "usage: tsnative build INPUT -o OUTPUT")
+		fmt.Fprintln(stderr, "usage: tsnative build INPUT -o OUTPUT [--debugger=ignore]")
 		return 2
 	}
-	if e := compile(args[1], args[3]); e != nil {
+	if e := compile(args[1], args[3], ignoreDebugger); e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1
 	}
 	return 0
 }
-func compile(path, output string) error {
+func compile(path, output string, ignoreDebugger bool) error {
 	input, e := filepath.Abs(path)
 	if e != nil {
 		return e
@@ -53,7 +57,9 @@ func compile(path, output string) error {
 	if e != nil {
 		return e
 	}
-	p, e := front.CompileWithAdapter(path, string(data), os.Getenv("TSNATIVE_KEY_ADAPTER"))
+	p, e := front.CompileWithOptions(path, string(data), front.CompileOptions{
+		KeyAdapter: os.Getenv("TSNATIVE_KEY_ADAPTER"), IgnoreDebugger: ignoreDebugger,
+	})
 	if e != nil {
 		return e
 	}
