@@ -9,13 +9,30 @@ import (
 // coherent. Admit local immutable bindings and selected scalar stores;
 // do not speculatively invoke an arbitrary function or a getter.
 func (c *compiler) checkRuntimeArm(n *shim.Node, writes *[]*cell) error {
+	return c.checkRuntimeArms(writes, n)
+}
+
+func (c *compiler) checkRuntimeArms(writes *[]*cell, arms ...*shim.Node) error {
+	blocked := map[string]bool{}
+	for _, arm := range arms {
+		collectRuntimeChanges(arm, blocked)
+	}
+	for _, arm := range arms {
+		if e := c.checkRuntimeArmWithFacts(arm, writes, blocked); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, blocked map[string]bool) error {
 	if n == nil {
 		return nil
 	}
 	switch n.Kind {
 	case shim.Block:
 		for _, s := range n.AsBlock().Statements.Nodes {
-			if e := c.checkRuntimeArm(s, writes); e != nil {
+			if e := c.checkRuntimeArmWithFacts(s, writes, blocked); e != nil {
 				return e
 			}
 		}
@@ -25,10 +42,16 @@ func (c *compiler) checkRuntimeArm(n *shim.Node, writes *[]*cell) error {
 		if !c.isBranchExpression(stmt.Expression) {
 			return c.fail(c.at(stmt.Expression), "unsupported dynamic branch effect")
 		}
-		if e := c.checkRuntimeArm(stmt.ThenStatement, writes); e != nil {
+		if truth, known := c.runtimeTruthWithoutEvaluation(stmt.Expression, blocked); known {
+			if truth {
+				return c.checkRuntimeArmWithFacts(stmt.ThenStatement, writes, blocked)
+			}
+			return c.checkRuntimeArmWithFacts(stmt.ElseStatement, writes, blocked)
+		}
+		if e := c.checkRuntimeArmWithFacts(stmt.ThenStatement, writes, blocked); e != nil {
 			return e
 		}
-		return c.checkRuntimeArm(stmt.ElseStatement, writes)
+		return c.checkRuntimeArmWithFacts(stmt.ElseStatement, writes, blocked)
 	case shim.Variable:
 		name, init := shim.Const(n)
 		if name != nil && !shim.Exported(n) && init != nil && c.isBranchExpression(init) {
@@ -169,10 +192,8 @@ func (c *compiler) ifStatement(n *shim.Node, yield consumer) (completion, error)
 		return completion{}, c.fail(c.at(n), "unsupported dynamic branch in generator")
 	}
 	var writes []*cell
-	for _, arm := range []*shim.Node{yes, no} {
-		if e := c.checkRuntimeArm(arm, &writes); e != nil {
-			return completion{}, e
-		}
+	if e := c.checkRuntimeArms(&writes, yes, no); e != nil {
+		return completion{}, e
 	}
 	for _, b := range writes {
 		c.promoteSlot(n, b)
