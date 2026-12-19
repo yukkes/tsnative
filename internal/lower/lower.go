@@ -39,6 +39,16 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 			out[i] = gir.Node{Origin: i, Kind: gir.Else}
 		case ir.EndIf:
 			out[i] = gir.Node{Origin: i, Kind: gir.EndIf}
+		case ir.Try:
+			out[i] = gir.Node{Origin: i, Kind: gir.Try, ID: uint32(v.Caught)}
+		case ir.Catch:
+			out[i] = gir.Node{Origin: i, Kind: gir.Catch}
+		case ir.EndCatch:
+			out[i] = gir.Node{Origin: i, Kind: gir.EndCatch}
+		case ir.CaughtField:
+			out[i] = gir.Node{Origin: i, Kind: gir.CaughtField, ID: uint32(v.ID), Operand: uint32(v.Caught), Text: v.Name}
+		case ir.Rethrow:
+			out[i] = gir.Node{Origin: i, Kind: gir.Rethrow, Operand: uint32(v.Caught)}
 		case ir.Raise:
 			out[i] = gir.Node{Origin: i, Kind: gir.Raise, Text: v.Name, Stack: v.Stack, Operand: uint32(v.Message)}
 		case ir.Slot:

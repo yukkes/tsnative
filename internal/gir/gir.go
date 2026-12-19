@@ -27,6 +27,11 @@ const (
 	Leave
 	EndRegion
 	Raise
+	Try
+	Catch
+	EndCatch
+	CaughtField
+	Rethrow
 )
 
 type Node struct {

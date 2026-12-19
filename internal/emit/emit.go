@@ -39,6 +39,14 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 		branches = branches[:len(branches)-1]
 	}
+	activeCatch := func(id uint32) bool {
+		for _, b := range branches {
+			if b.kind == gir.Try && b.hasElse && uint32(b.label) == id {
+				return true
+			}
+		}
+		return false
+	}
 	prints, raises, nodePerf := false, false, false
 	for i, v := range p {
 		if (v.Kind == gir.Record || v.Kind == gir.Allocate || v.Kind == gir.Literal || v.Kind == gir.Get) && (objects[v.ID] != nil || values[v.ID] != "") {
@@ -46,7 +54,7 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 		if len(branches) != 0 {
 			switch v.Kind {
-			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion, gir.Raise:
+			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion, gir.Raise, gir.Try, gir.Catch, gir.EndCatch, gir.CaughtField, gir.Rethrow:
 			default:
 				return nil, fmt.Errorf("only tagged Go nodes permitted inside control blocks at %d", v.Origin)
 			}
@@ -110,7 +118,7 @@ func Source(p gir.Program) ([]byte, error) {
 				switch branches[j].kind {
 				case gir.LoopCheck:
 					label = branches[j].label
-				case gir.Loop, gir.Region:
+				case gir.Loop, gir.Region, gir.Try:
 					label = -2
 				}
 				if label != -1 {
@@ -131,6 +139,9 @@ func Source(p gir.Program) ([]byte, error) {
 		case gir.Leave:
 			label := -1
 			for j := len(branches) - 1; j >= 0; j-- {
+				if branches[j].kind == gir.Try {
+					break
+				}
 				if branches[j].kind == gir.Region {
 					label = branches[j].label
 					break
@@ -146,6 +157,43 @@ func Source(p gir.Program) ([]byte, error) {
 			}
 			fmt.Fprintf(&body, "break region%d\n}\n", top().label)
 			pop()
+		case gir.Try:
+			if defined[v.ID] {
+				return nil, fmt.Errorf("duplicate catch token at %d", v.Origin)
+			}
+			defined[v.ID] = true
+			branches = append(branches, branchScope{kind: gir.Try, label: int(v.ID)})
+			fmt.Fprintf(&body, "if caught%d, ok%d := rt.CaptureError(func(){\n", v.ID, v.ID)
+		case gir.Catch, gir.EndCatch:
+			end := v.Kind == gir.EndCatch
+			if top() == nil || top().kind != gir.Try || top().hasElse != end {
+				return nil, fmt.Errorf("unmatched Go catch boundary at %d", v.Origin)
+			}
+			s := *top()
+			pop()
+			if end {
+				body.WriteString("}\n")
+				continue
+			}
+			branches = append(branches, branchScope{kind: gir.Try, label: s.label, hasElse: true})
+			fmt.Fprintf(&body, "}); ok%d {\n_ = caught%d\n", s.label, s.label)
+		case gir.CaughtField:
+			if !activeCatch(v.Operand) || defined[v.ID] || (v.Text != "name" && v.Text != "message") {
+				return nil, fmt.Errorf("invalid Go catch field at %d", v.Origin)
+			}
+			name := "Name"
+			if v.Text == "message" {
+				name = "Message"
+			}
+			tagged[v.ID], defined[v.ID] = true, true
+			top().locals = append(top().locals, v.ID)
+			fmt.Fprintf(&body, "v%d := caught%d.%s()\n_ = v%d\n", v.ID, v.Operand, name, v.ID)
+		case gir.Rethrow:
+			if !activeCatch(v.Operand) {
+				return nil, fmt.Errorf("Go rethrow outside catch at %d", v.Origin)
+			}
+			raises = true
+			fmt.Fprintf(&body, "caught%d.Rethrow()\n", v.Operand)
 		case gir.Raise:
 			if !tagged[v.Operand] {
 				return nil, fmt.Errorf("unknown raise message at %d", v.Origin)

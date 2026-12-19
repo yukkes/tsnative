@@ -113,6 +113,9 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 	case shim.Debugger:
 		return c.debuggerStatement(n)
 	case shim.Throw:
+		if c.caughtBinding(n.Expression()) != nil {
+			return nil
+		}
 		// The guard precedes declaration execution; an identifier throw in
 		// an activation must still resolve to a bound Error when emitted.
 		if len(c.active) != 0 && shim.Unwrap(n.Expression()).Kind == shim.Identifier {
@@ -153,7 +156,7 @@ func (c *compiler) isBranchExpression(n *shim.Node) bool {
 	case shim.Assertion, shim.TypeOf:
 		return c.isBranchExpression(x.Expression())
 	case shim.Property:
-		return c.stackCaptureMember(x) || x.QuestionDotToken() == nil && shim.Named(x.Name(), "length") && c.knownArrayName(x.Expression())
+		return c.stackCaptureMember(x) || c.caughtProperty(x) || x.QuestionDotToken() == nil && shim.Named(x.Name(), "length") && c.knownArrayName(x.Expression())
 	case shim.Index:
 		return x.QuestionDotToken() == nil && c.knownArrayName(x.Expression()) && c.isBranchExpression(x.AsElementAccessExpression().ArgumentExpression)
 	case shim.Prefix:

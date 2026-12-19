@@ -143,3 +143,12 @@ elapsed monotonic milliseconds. The command does not load a file or an
 npm package; unsupported spellings, escaped require, dynamic arguments,
 other modules, detached methods, full reflection and the timing-entry API
 are diagnosed rather than simulated. This is not a Node module resolver.
+
+A confined synchronous try/catch may catch built-in Errors produced by
+supported direct throws. A simple optional binding can read its name and
+message or rethrow the same error. The handler is outside its own protected
+block, so its exceptions continue outward. Internal Go panics are not
+JavaScript exceptions. This slice rejects escaping bindings, arbitrary
+thrown values, catch with finally, control transfer out of a protected
+block, and other unproved dynamic effects. Existing try/finally handling
+is separate.

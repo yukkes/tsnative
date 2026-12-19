@@ -69,11 +69,15 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 			c.p = append(c.p, ir.Continue{Span: c.span(c.at(stmt))})
 			return completion{kind: runtimeTransfer}, nil
 		case shim.Try:
+			if stmt.AsTryStatement().CatchClause != nil {
+				err = c.tryCatch(stmt, yield)
+				break
+			}
 			if c.returnTarget != nil {
 				return completion{}, c.fail(c.at(stmt), "unsupported try in a runtime return activation")
 			}
 			t := stmt.AsTryStatement()
-			if t.CatchClause != nil || t.FinallyBlock == nil {
+			if t.FinallyBlock == nil {
 				return completion{}, c.fail(c.at(stmt), "unsupported catch")
 			}
 			c.tryDepth++

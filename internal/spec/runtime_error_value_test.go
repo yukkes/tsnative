@@ -48,7 +48,7 @@ func TestRuntimeErrorValueRejectsUnprovenForms(t *testing.T) {
 		{"shadowed constructor", "function f(){const Error=\"custom\"; const e=new Error(\"bad\"); throw e;}\nif(Object.is(1,1)) f();"},
 		{"mutable error", "function f(){let e=new Error(\"bad\"); e=new Error(\"different\"); throw e;}\nif(Object.is(1,1)) f();"},
 		{"throw arbitrary scalar", "function f(){const e=\"bad\"; throw e;}\nif(Object.is(1,1)) f();"},
-		{"caught error", "function f(){const e=new Error(\"bad\"); try {throw e;} catch(other) {console.log(\"caught\");}} f();"},
+		{"escaping catch binding", "function f(){const e=new Error(\"bad\"); try {throw e;} catch(other) {console.log(other);}} f();"},
 		{"finally", "function f(){const e=new Error(\"bad\"); try {throw e;} finally {console.log(\"cleanup\");}} f();"},
 		{"helper default", "function f(x=console.log(\"default\")){const e=new Error(x); throw e;} if(Object.is(1,1)) f();"},
 		{"value escape", "function f(){const e=new Error(\"bad\"); return e;} f();"},

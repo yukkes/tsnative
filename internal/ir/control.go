@@ -21,6 +21,7 @@ const (
 	loopHead
 	loopBody
 	regionScope
+	tryScope
 )
 
 type branchScope struct {
@@ -28,6 +29,7 @@ type branchScope struct {
 	locals  []ValueID
 	slots   []ValueID
 	hasElse bool
+	caught  ValueID
 }
 
 func (s *branchScope) leave(tagged, slots map[ValueID]bool) {
@@ -90,8 +92,32 @@ func (Region) operation()    {}
 func (Leave) operation()     {}
 func (EndRegion) operation() {}
 
-// Raise terminates with an uncaught JS error. Catch/finally lowering is
-// not implied by the operation.
+// Try, Catch and EndCatch enclose synchronous normal or exceptional flow.
+// The caught token is only readable within the handler, not a tagged
+// JavaScript object, and never escapes into the protected body.
+type Try struct {
+	Span
+	Caught ValueID
+}
+type Catch struct{ Span }
+type EndCatch struct{ Span }
+type CaughtField struct {
+	Span
+	ID, Caught ValueID
+	Name       string
+}
+type Rethrow struct {
+	Span
+	Caught ValueID
+}
+
+func (Try) operation()         {}
+func (Catch) operation()       {}
+func (EndCatch) operation()    {}
+func (CaughtField) operation() {}
+func (Rethrow) operation()     {}
+
+// Raise transfers control with a typed JavaScript exception.
 type Raise struct {
 	Span
 	Name    string

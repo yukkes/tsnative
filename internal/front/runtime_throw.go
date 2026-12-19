@@ -50,6 +50,10 @@ func (c *compiler) throwStatement(n *shim.Node) error {
 		return c.fail(c.at(n), "unsupported throw through try/finally")
 	}
 	x := shim.Unwrap(n.Expression())
+	if caught := c.caughtBinding(x); caught != nil {
+		c.p = append(c.p, ir.Rethrow{Span: c.span(c.at(n)), Caught: *caught})
+		return nil
+	}
 	if err := c.lexicalError(x); err != nil {
 		c.raise(n, *err)
 		return nil

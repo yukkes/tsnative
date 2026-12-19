@@ -81,6 +81,7 @@ type compiler struct {
 	loopDepth       int
 	runtimeArmDepth int
 	tryDepth        int
+	catchDepth      int
 	returnTarget    *returnRegion
 	jobs            []job
 	ticks           []job
@@ -125,6 +126,11 @@ func (c *compiler) statement(n *shim.Node) error {
 			return c.fail(c.at(n), "unsupported abrupt module completion")
 		}
 		return e
+	case shim.Try:
+		if n.AsTryStatement().CatchClause == nil {
+			return c.fail(c.at(n), "unsupported statement: try")
+		}
+		return c.tryCatch(n, nil)
 	case shim.Debugger:
 		return c.debuggerStatement(n)
 	case shim.Throw:
@@ -279,6 +285,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return c.apply(x, ir.Missing), nil
 		}
 		if b := c.lookup(x.Text()); b != nil {
+			if b.caught != nil {
+				return value{}, c.fail(c.at(x), "unsupported escaped catch binding")
+			}
 			if b.exception != nil {
 				return value{}, c.fail(c.at(x), "unsupported Error binding use outside direct throw")
 			}
@@ -424,6 +433,11 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
+		if c.caughtProperty(x) {
+			id := ir.ValueID(len(c.p))
+			c.p = append(c.p, ir.CaughtField{Span: c.span(c.at(x)), ID: id, Caught: *c.caughtBinding(x.Expression()), Name: x.Name().Text()})
+			return scalarValue(id, "string"), nil
+		}
 		if c.nodeProcessProperty(x, "browser") {
 			return c.apply(x, ir.Missing), nil
 		}

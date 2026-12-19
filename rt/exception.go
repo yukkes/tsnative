@@ -6,7 +6,30 @@ import (
 )
 
 type jsException struct {
-	text string
+	name, message, text string
+}
+
+func (e jsException) Name() Value    { return String(e.name) }
+func (e jsException) Message() Value { return String(e.message) }
+func (e jsException) Rethrow()       { panic(e) }
+
+// CaptureError executes a synchronous protected block, catching only
+// the typed JavaScript exception. A Go panic continues unchanged.
+// The generated handler runs after this function returns.
+func CaptureError(body func()) (caught jsException, ok bool) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		e, js := r.(jsException)
+		if !js {
+			panic(r)
+		}
+		caught, ok = e, true
+	}()
+	body()
+	return
 }
 
 // Raise carries the semantic name and message, not a fabricated JS
@@ -26,7 +49,11 @@ func ErrorStack(name, message, frames Value) Value {
 }
 
 func RaiseWithStack(name string, message Value, frames string) {
-	panic(jsException{text: displayText(ErrorStack(String(name), message, String(frames)).text)})
+	msg := ""
+	if message.kind != UndefinedKind {
+		msg = message.primitiveString()
+	}
+	panic(jsException{name: name, message: msg, text: displayText(ErrorStack(String(name), String(msg), String(frames)).text)})
 }
 
 // ExitOnUncaught is deferred by the generated command. Programmer

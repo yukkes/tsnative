@@ -11,6 +11,7 @@ type cell struct {
 	// exception is a confined built-in Error binding, not a general object
 	// value. Only throw may consume it.
 	exception *boundError
+	caught    *ir.ValueID
 	current   value
 	mutable   bool
 	owner     *value

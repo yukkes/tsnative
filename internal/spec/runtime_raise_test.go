@@ -31,7 +31,7 @@ func TestRuntimeUncaughtError(t *testing.T) {
 
 func TestRuntimeUncaughtErrorBoundaries(t *testing.T) {
 	for _, tc := range []struct{ name, src, diagnostic string }{
-		{"catch", `function f(){try { throw new Error("not unhandled"); } catch(e) { console.log("caught"); }} f();`, "unsupported catch"},
+		{"catch destructuring", `function f(){try { throw new Error("not unhandled"); } catch({message}) { console.log(message); }} f();`, "unsupported catch binding pattern"},
 		{"finally", `function f(){try { throw new Error("not unhandled"); } finally { console.log("cleanup"); }} f();`, "unsupported throw through try/finally"},
 		{"shadow", `const Error="custom"; if(Object.is(1,1)) throw new Error("not builtin");`, "unsupported dynamic branch effect"},
 		{"object conversion", `const payload={x:1}; throw new Error(payload);`, "unsupported error message conversion"},

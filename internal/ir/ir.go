@@ -44,13 +44,21 @@ func (Get) operation()       {}
 func (p Program) Validate() error {
 	tagged, slots, defined := map[ValueID]bool{}, map[ValueID]bool{}, map[ValueID]bool{}
 	var branches []branchScope
+	activeCatch := func(id ValueID) bool {
+		for _, s := range branches {
+			if s.kind == tryScope && s.hasElse && s.caught == id {
+				return true
+			}
+		}
+		return false
+	}
 	strings := map[ValueID]bool{}
 	objects := map[ValueID]map[string]bool{}
 	for i, op := range p {
 		var id ValueID
 		if len(branches) != 0 {
 			switch op.(type) {
-			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion, Raise:
+			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion, Raise, Try, Catch, EndCatch, CaughtField, Rethrow:
 			default:
 				return fmt.Errorf("operation %d: only tagged operations permitted inside control blocks", i)
 			}
@@ -109,7 +117,7 @@ func (p Program) Validate() error {
 					inBody = true
 					break
 				}
-				if branches[j].kind == loopHead || branches[j].kind == regionScope {
+				if branches[j].kind == loopHead || branches[j].kind == regionScope || branches[j].kind == tryScope {
 					break
 				}
 			}
@@ -123,6 +131,9 @@ func (p Program) Validate() error {
 		case Leave:
 			found := false
 			for j := len(branches) - 1; j >= 0; j-- {
+				if branches[j].kind == tryScope {
+					break
+				}
 				if branches[j].kind == regionScope {
 					found = true
 					break
@@ -138,6 +149,36 @@ func (p Program) Validate() error {
 			}
 			branches[len(branches)-1].leave(tagged, slots)
 			branches = branches[:len(branches)-1]
+			continue
+		case Try:
+			if defined[v.Caught] {
+				return fmt.Errorf("operation %d: duplicate catch token", i)
+			}
+			defined[v.Caught] = true
+			branches = append(branches, branchScope{kind: tryScope, caught: v.Caught})
+			continue
+		case Catch, EndCatch:
+			_, end := op.(EndCatch)
+			if len(branches) == 0 || branches[len(branches)-1].kind != tryScope || branches[len(branches)-1].hasElse != end {
+				return fmt.Errorf("operation %d: unmatched catch boundary", i)
+			}
+			s := &branches[len(branches)-1]
+			s.leave(tagged, slots)
+			if end {
+				branches = branches[:len(branches)-1]
+			} else {
+				s.hasElse = true
+			}
+			continue
+		case CaughtField:
+			if !activeCatch(v.Caught) || (v.Name != "name" && v.Name != "message") {
+				return fmt.Errorf("operation %d: invalid catch field", i)
+			}
+			id = v.ID
+		case Rethrow:
+			if !activeCatch(v.Caught) {
+				return fmt.Errorf("operation %d: rethrow outside catch", i)
+			}
 			continue
 		case Raise:
 			if !IsErrorClass(v.Name) || !tagged[v.Message] {
@@ -210,7 +251,7 @@ func (p Program) Validate() error {
 		}
 		defined[id] = true
 		switch op.(type) {
-		case Apply, Load:
+		case Apply, Load, CaughtField:
 			tagged[id] = true
 			if len(branches) != 0 {
 				scope := &branches[len(branches)-1]
