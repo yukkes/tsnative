@@ -373,14 +373,15 @@ func DeclaredField(n *Node) bool {
 
 const Constructor = ast.KindConstructor
 
-// ClassFieldModifiers accepts only the runtime static modifier and the
-// type-only readonly modifier. Other class element forms are not lowered.
+// ClassFieldModifiers accepts runtime static and type-only modifiers
+// readonly/private. An ECMAScript #private identifier is not an ordinary
+// field and is rejected separately; this does not implement type checking.
 func ClassFieldModifiers(n *Node) (static, ok bool) {
 	for _, modifier := range n.ModifierNodes() {
 		switch modifier.Kind {
 		case ast.KindStaticKeyword:
 			static = true
-		case ast.KindReadonlyKeyword:
+		case ast.KindReadonlyKeyword, ast.KindPrivateKeyword:
 		default:
 			return false, false
 		}
