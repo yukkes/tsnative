@@ -76,16 +76,7 @@ func (c *compiler) runReturnRegion(n *shim.Node, stmts []*shim.Node) (value, err
 	if region.tag == "" && region.nullish {
 		return value{}, c.fail(c.at(n), "unsupported mixed nullish runtime return")
 	}
-	v := value{id: ir.ValueID(len(c.p))}
-	switch region.tag {
-	case "null":
-		v.null = true
-	case "undefined":
-		v.undefined = true
-	default:
-		v.runtimeTag = region.tag
-		v.isString = region.tag == "string"
-	}
+	v := scalarValue(ir.ValueID(len(c.p)), region.tag)
 	c.p = append(c.p, ir.Load{Span: span, ID: v.id, Slot: region.slot})
 	return v, nil
 }
@@ -101,10 +92,8 @@ func (c *compiler) runtimeReturn(n *shim.Node) (completion, error) {
 	if e != nil {
 		return completion{}, e
 	}
-	tag := c.strictTag(v)
-	switch tag {
-	case "undefined", "null", "boolean", "number", "string":
-	default:
+	tag, ok := c.primitiveTag(v)
+	if !ok {
 		return completion{}, c.fail(c.at(n), "unsupported non-scalar runtime return")
 	}
 	r := c.returnTarget

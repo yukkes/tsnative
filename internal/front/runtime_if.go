@@ -84,6 +84,16 @@ func (c *compiler) isBranchExpression(n *shim.Node) bool {
 	switch x.Kind {
 	case shim.Identifier, shim.String, shim.PlainTemplate, shim.Numeric, shim.True, shim.False, shim.Null:
 		return true
+	case shim.Conditional:
+		b := x.AsConditionalExpression()
+		return c.isBranchExpression(b.Condition) && c.isBranchExpression(b.WhenTrue) && c.isBranchExpression(b.WhenFalse)
+	case shim.Template:
+		for _, node := range x.AsTemplateExpression().TemplateSpans.Nodes {
+			if !c.isBranchExpression(node.AsTemplateSpan().Expression) {
+				return false
+			}
+		}
+		return true
 	case shim.Assertion, shim.TypeOf:
 		return c.isBranchExpression(x.Expression())
 	case shim.Property:
@@ -186,6 +196,8 @@ func (c *compiler) ifStatement(n *shim.Node, yield consumer) (completion, error)
 }
 
 func (c *compiler) emitRuntimeArm(n, arm *shim.Node) error {
+	c.runtimeArmDepth++
+	defer func() { c.runtimeArmDepth-- }()
 	done, e := c.runArm(arm, nil)
 	if e == nil && done.kind != normal && done.kind != runtimeTransfer {
 		return c.fail(c.at(n), "unsupported dynamic branch completion")

@@ -29,9 +29,9 @@ console.log(calls);`
 
 func TestStrictTagConditionUnknownRead(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "input.ts"), []byte(`const box = {item: 0}; console.log(box.item !== undefined ? "not empty" : "empty");`), 0600)
+	write(t, filepath.Join(dir, "input.ts"), []byte(`let x = "empty"; const box = {item: 0}; console.log(box.item !== undefined ? (x = "not empty") : x);`), 0600)
 	got := execute(t, dir, false, compiler(t), "build", "input.ts", "-o", "app")
-	if got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, "unsupported dynamic condition") {
+	if got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, "unsupported dynamic conditional effect") {
 		t.Fatal(got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "app")); !os.IsNotExist(err) {

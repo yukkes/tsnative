@@ -30,7 +30,7 @@ console.log(chars.length >= 2, 0 < chars.length, nan >= 0, nan <= 0, nan < 0, na
 func TestNumericRelationBoundaries(t *testing.T) {
 	for _, tc := range []struct{ source, reason string }{
 		{`console.log("3" >= 2)`, "unsupported non-number relational operands"},
-		{`const s = "ab"; console.log(s.length >= 0 ? "yes" : "no")`, "unsupported dynamic condition"},
+		{`let x = "no"; const s = "ab"; console.log(s.length >= 0 ? (x = "yes") : x)`, "unsupported dynamic conditional effect"},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
 			dir := t.TempDir()

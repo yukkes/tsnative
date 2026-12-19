@@ -50,21 +50,23 @@ type value struct {
 	array, isString bool
 	isMap           bool
 	runtimeTag      string
+	scalar          bool
 	regexp          bool
 }
 type compiler struct {
-	intrinsics   map[ir.Builtin]value
-	receiver     *value
-	home         *class
-	staticSuper  bool
-	loopDepth    int
-	returnTarget *returnRegion
-	jobs         []job
-	keyAdapter   string
-	modules      map[string]exports
-	pending      map[string][]pendingImport
-	namespaces   map[string]*cell
-	enumSource   map[string]enumSource
+	intrinsics      map[ir.Builtin]value
+	receiver        *value
+	home            *class
+	staticSuper     bool
+	loopDepth       int
+	runtimeArmDepth int
+	returnTarget    *returnRegion
+	jobs            []job
+	keyAdapter      string
+	modules         map[string]exports
+	pending         map[string][]pendingImport
+	namespaces      map[string]*cell
+	enumSource      map[string]enumSource
 	*source
 	*scope
 	active map[*shim.Node]bool
@@ -150,15 +152,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 	x := shim.Unwrap(n)
 	switch x.Kind {
 	case shim.Conditional:
-		b := x.AsConditionalExpression()
-		test, e := c.condition(b.Condition)
-		if e != nil {
-			return value{}, e
-		}
-		if test {
-			return c.expr(b.WhenTrue)
-		}
-		return c.expr(b.WhenFalse)
+		return c.conditionalValue(x)
 	case shim.This:
 		if c.receiver != nil {
 			return *c.receiver, nil
@@ -196,13 +190,15 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if v.fields != nil || v.fn != nil {
+			_, primitive := c.primitiveTag(v)
+			if v.fields != nil || v.fn != nil || v.class != nil || v.keyAdapter ||
+				c.runtimeArmDepth > 0 && !primitive {
 				return value{}, c.fail(c.at(node), "unsupported template conversion")
 			}
 			out = c.apply(node, ir.Add, out, v)
 			out = c.apply(node, ir.Add, out, c.textValue(span.Literal, span.Literal.Text()))
 		}
-		out.isString = true
+		out.isString, out.runtimeTag = true, "string"
 		return out, nil
 	case shim.PlainTemplate, shim.String:
 		return c.textValue(x, x.Text()), nil
