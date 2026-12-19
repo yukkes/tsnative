@@ -50,12 +50,29 @@ func NodePerfNowFunction(Value) Value { return nodePerf.nowMethod }
 func NodePerfMarkFunction(Value) Value       { return nodePerf.markMethod }
 func NodePerfClearMarksFunction(Value) Value { return nodePerf.clearMarksMethod }
 
+// These names belong to Node's own timing milestones, not user marks.
+func reservedNodeMarkName(name string) bool {
+	switch name {
+	case "nodeStart", "v8Start", "environment", "loopStart", "loopExit", "bootstrapComplete":
+		return true
+	default:
+		return false
+	}
+}
+
+func validateNodeMarkName(name string) {
+	if reservedNodeMarkName(name) {
+		Raise("TypeError", String("The argument 'name' is invalid. Received '"+name+"'"))
+	}
+}
+
 // NodePerfMark records an entry at the time of the call. The dedicated
 // value carries an identity but its inherited fields are not own data.
 func NodePerfMark(perf, name Value) Value {
 	if name.kind != StringKind {
 		panic("invalid lowered performance.mark name")
 	}
+	validateNodeMarkName(name.text)
 	entry := Value{
 		kind: PerformanceMarkKind, text: name.text,
 		number: NodePerfNow(perf).number, object: &Object{},
@@ -69,6 +86,7 @@ func NodePerfClearMarks(_ Value, name Value) Value {
 	case UndefinedKind:
 		nodePerf.marks = nil
 	case StringKind:
+		validateNodeMarkName(name.text)
 		out := nodePerf.marks[:0]
 		for _, entry := range nodePerf.marks {
 			if entry.text != name.text {

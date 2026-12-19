@@ -102,3 +102,29 @@ func TestNodePerformanceMarkBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestNodePerformanceMarkReservedNamesMatchNode(t *testing.T) {
+	t.Setenv("NODE_OPTIONS", "")
+	for _, method := range []string{"mark", "clearMarks"} {
+		t.Run(method, func(t *testing.T) {
+			const name = "loopStart"
+			const message = "The argument 'name' is invalid. Received '" + name + "'"
+			src := "const perf=require('perf_hooks').performance;\nfunction arg(){console.log('arg');return '" + name + "';}\nperf." + method + "(arg());\nconsole.log('not reached');\n"
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "oracle.cjs"), []byte(src), 0600)
+			ref := execute(t, dir, false, "node", "oracle.cjs")
+			if ref.status != 1 || ref.stdout != "arg\n" || !strings.Contains(ref.stderr, "TypeError [ERR_INVALID_ARG_VALUE]: "+message) {
+				t.Fatal(ref)
+			}
+			write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
+			built := execute(t, dir, false, compiler(t), "build", "input.ts", "-o", "app", "--host=node-cjs")
+			if built != (result{}) {
+				t.Fatal(built)
+			}
+			got := execute(t, t.TempDir(), true, filepath.Join(dir, "app"))
+			if got != (result{status: ref.status, stdout: ref.stdout, stderr: "TypeError: " + message + "\n"}) {
+				t.Fatal(got)
+			}
+		})
+	}
+}

@@ -265,8 +265,11 @@ func Source(p gir.Program) ([]byte, error) {
 			if defined[v.ID] || !token.IsIdentifier(v.Callee) {
 				return nil, fmt.Errorf("invalid runtime call at %d", v.Origin)
 			}
-			if v.Callee == "NodePerfModule" {
+			switch v.Callee {
+			case "NodePerfModule":
 				nodePerf = true
+			case "NodePerfMark", "NodePerfClearMarks":
+				raises = true
 			}
 			if v.Callee == "String" {
 				args = []string{strconv.Quote(v.Text)}

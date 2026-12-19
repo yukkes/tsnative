@@ -56,3 +56,23 @@ func TestNodePerformanceMarkRejectedNameIsNotRecorded(t *testing.T) {
 	}()
 	NodePerfMark(perf, Number(42))
 }
+
+func TestNodePerformanceMarkReservedNames(t *testing.T) {
+	perf := NodePerfObject(NodePerfModule())
+	NodePerfClearMarks(perf, Undefined)
+	t.Cleanup(func() { NodePerfClearMarks(perf, Undefined) })
+	control := NodePerfMark(perf, String("idleTime"))
+	for _, name := range []string{"nodeStart", "v8Start", "environment", "loopStart", "loopExit", "bootstrapComplete"} {
+		for label, call := range map[string]func(Value, Value) Value{"mark": NodePerfMark, "clearMarks": NodePerfClearMarks} {
+			t.Run(label+"/"+name, func(t *testing.T) {
+				e, ok := CaptureError(func() { call(perf, String(name)) })
+				if !ok || e.Name() != String("TypeError") || e.Message() != String("The argument 'name' is invalid. Received '"+name+"'") {
+					t.Fatalf("wrong rejection: %#v / %t", e, ok)
+				}
+				if len(nodePerf.marks) != 1 || nodePerf.marks[0] != control {
+					t.Fatal("a reserved name changed the user mark timeline")
+				}
+			})
+		}
+	}
+}
