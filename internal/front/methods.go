@@ -173,6 +173,7 @@ func (c *compiler) member(n *shim.Node, o value) (value, error) {
 		}
 		v := c.apply(n, ir.Read, o, c.textValue(n, key))
 		field.id = v.id
+		field.deletedOwnField = false // only the object's field table carries absence
 		return field, nil
 	}
 	for t := o.proto; t != nil; t = t.base {

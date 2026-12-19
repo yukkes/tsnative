@@ -52,6 +52,8 @@ type value struct {
 	namespaceCells  map[string]*cell
 	enum            bool
 	getter          bool
+	plainConstData  bool // no accessor or spread went into this object literal
+	deletedOwnField bool // field-table tombstone, not an ordinary JS value
 	class, proto    *class
 	keyAdapter      bool
 	fn              *closure
@@ -129,6 +131,9 @@ func (c *compiler) statement(n *shim.Node) error {
 	case shim.Function, shim.Interface, shim.TypeAlias:
 		return nil
 	case shim.Variable:
+		if bindings, init, ok := c.localConstObject(n); ok {
+			return c.bindConstObject(n, bindings, init)
+		}
 		name, init, mutable := shim.Local(n, c.scope.namespace)
 		if name == nil {
 			return c.fail(c.at(n), "unsupported declaration")
@@ -345,11 +350,12 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if _, known := o.fields[key]; !known {
 			break
 		}
-		o.fields[key] = value{}
+		o.fields[key] = value{deletedOwnField: true}
 		return c.apply(x, ir.Delete, o, c.textValue(target, key)), nil
 	case shim.Object:
 		o := c.apply(x, ir.Plain)
 		o.fields = map[string]value{}
+		o.plainConstData = true
 		o.identity = new(int)
 		for _, prop := range x.AsObjectLiteralExpression().Properties.Nodes {
 			if prop.Kind == shim.Method || prop.Kind == shim.Getter {
@@ -361,12 +367,14 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 					return value{}, e
 				}
 				v.getter = prop.Kind == shim.Getter
+				o.plainConstData = o.plainConstData && !v.getter
 				key := prop.Name().Text()
 				o.fields[key] = v
 				c.apply(prop, ir.Write, o, c.textValue(prop, key), v)
 				continue
 			}
 			if prop.Kind == shim.SpreadAssignment {
+				o.plainConstData = false
 				src, e := c.expr(prop.Expression())
 				if e != nil {
 					return value{}, e

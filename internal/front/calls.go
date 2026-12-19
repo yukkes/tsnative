@@ -50,6 +50,18 @@ func (c *compiler) enterScope(nodes []*shim.Node, parent *scope, namespace bool)
 		case shim.Namespace:
 			name, _ = shim.NamespaceBlock(n)
 		case shim.Variable:
+			if bindings, _, ok := c.localConstObject(n); ok {
+				// Reserve every name before evaluating any initializer:
+				// lookup must not fall through to an outer binding.
+				for _, binding := range bindings {
+					name := binding.Name()
+					if _, exists := c.names[name.Text()]; exists {
+						return c.fail(c.at(name), "duplicate binding "+name.Text())
+					}
+					c.names[name.Text()] = nil
+				}
+				continue
+			}
 			name, _, _ = shim.Local(n, namespace)
 		default:
 			continue

@@ -335,7 +335,36 @@ func ParameterBindings(param *Node) ([]*Node, bool) {
 	if name.Kind == ast.KindIdentifier {
 		return []*Node{param}, true
 	}
-	if name.Kind != ast.KindObjectBindingPattern || param.AsParameterDeclaration().DotDotDotToken != nil {
+	if param.AsParameterDeclaration().DotDotDotToken != nil {
+		return nil, false
+	}
+	return shorthandObjectBindings(name)
+}
+
+// ConstObjectBindings recognises a single unexported const with an
+// initializer and plain object shorthand entries.
+func ConstObjectBindings(n *Node) (elements []*Node, init *Node, ok bool) {
+	if n.Kind != Variable || n.Modifiers() != nil {
+		return nil, nil, false
+	}
+	list := n.AsVariableStatement().DeclarationList
+	decls := list.AsVariableDeclarationList().Declarations.Nodes
+	if list.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsConst || len(decls) != 1 {
+		return nil, nil, false
+	}
+	decl := decls[0].AsVariableDeclaration()
+	if decl.Initializer == nil || decl.ExclamationToken != nil {
+		return nil, nil, false
+	}
+	elements, ok = shorthandObjectBindings(decl.Name())
+	if !ok || len(elements) == 0 {
+		return nil, nil, false
+	}
+	return elements, Unwrap(decl.Initializer), true
+}
+
+func shorthandObjectBindings(name *Node) ([]*Node, bool) {
+	if name.Kind != ast.KindObjectBindingPattern {
 		return nil, false
 	}
 	elems := name.AsBindingPattern().Elements.Nodes
