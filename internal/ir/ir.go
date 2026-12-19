@@ -58,7 +58,7 @@ func (p Program) Validate() error {
 		var id ValueID
 		if len(branches) != 0 {
 			switch op.(type) {
-			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion, Raise, Try, Catch, EndCatch, CaughtField, Rethrow:
+			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion, Raise, Try, Catch, EndCatch, CaughtField, Rethrow, ReturnTry:
 			default:
 				return fmt.Errorf("operation %d: only tagged operations permitted inside control blocks", i)
 			}
@@ -131,7 +131,7 @@ func (p Program) Validate() error {
 		case Leave:
 			found := false
 			for j := len(branches) - 1; j >= 0; j-- {
-				if branches[j].kind == tryScope {
+				if branches[j].kind == tryScope && !branches[j].hasElse {
 					break
 				}
 				if branches[j].kind == regionScope {
@@ -168,6 +168,18 @@ func (p Program) Validate() error {
 				branches = branches[:len(branches)-1]
 			} else {
 				s.hasElse = true
+			}
+			continue
+		case ReturnTry:
+			found := false
+			for j := len(branches) - 1; j >= 0; j-- {
+				if s := branches[j]; s.kind == tryScope {
+					found = !s.hasElse && s.caught == v.Caught
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("operation %d: return outside its protected callback", i)
 			}
 			continue
 		case CaughtField:

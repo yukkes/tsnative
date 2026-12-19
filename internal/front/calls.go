@@ -157,9 +157,9 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	old, src := c.scope, c.source
 	frame := c.pushSourceFrame(call, fn)
 	defer frame()
-	oldReturn, oldLoop := c.returnTarget, c.loopDepth
-	c.returnTarget, c.loopDepth = nil, 0
-	defer func() { c.returnTarget, c.loopDepth = oldReturn, oldLoop }()
+	oldReturn, oldLoop, oldCatchReturn := c.returnTarget, c.loopDepth, c.catchReturn
+	c.returnTarget, c.loopDepth, c.catchReturn = nil, 0, nil
+	defer func() { c.returnTarget, c.loopDepth, c.catchReturn = oldReturn, oldLoop, oldCatchReturn }()
 	c.source = fn.src
 	c.active[fn.node] = true
 	defer func() { delete(c.active, fn.node); c.scope, c.source = old, src }()
@@ -241,6 +241,12 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 		if len(writes) != 0 {
 			return value{}, c.fail(c.at(body), "unsupported write in runtime helper")
 		}
+	}
+	if c.enableCatchReturn && fn.node.Kind != shim.Constructor && !fn.generator && containsCatchReturn(body, false) {
+		if guardHelper {
+			return value{}, c.fail(c.at(body), "unsupported catch return in runtime helper")
+		}
+		return c.runCatchReturnRegion(body, stmts)
 	}
 	if fn.node.Kind != shim.Constructor && includesLoopReturn(stmts) {
 		return c.runReturnRegion(body, stmts)

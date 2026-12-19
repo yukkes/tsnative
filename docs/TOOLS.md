@@ -158,3 +158,11 @@ In that synchronous catch region, a function-local const shorthand
 existing loader. This admits neither another module nor an arbitrary
 call or mutable/destructured alias. The binding remains within its
 lexical arm; return merging and general effects stay unsupported.
+
+An ordinary synchronous function can return through the confined catch
+region when all admitted paths agree on one primitive result tag.
+Protected return evaluates its operand before committing a separate
+completion bit; explicit undefined and false are not fallthrough.
+The exception handler may return or finish normally into the outer
+fallback. This does not admit object/mixed joins, nested returning
+catches, finally, loops in that activation, or asynchronous control.

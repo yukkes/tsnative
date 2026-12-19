@@ -67,7 +67,7 @@ func TestRuntimeCatchPerfHooksBoundaries(t *testing.T) {
 		{"additional property", `function f(){try {const {performance,foo}=require("perf_hooks");}catch {}} f();`, "unsupported effect inside catch region", nil},
 		{"mutable property", `function f(){try {let {performance}=require("perf_hooks");}catch {}} f();`, "unsupported effect inside catch region", nil},
 		{"capture", `function f(){try {const {performance}=require("perf_hooks");const capture=()=>performance;}catch {}} f();`, "unsupported effect inside catch region", nil},
-		{"no return merge", `function f(){try {const {performance}=require("perf_hooks");if(performance){return {performance};}}catch {}} f();`, "unsupported abrupt completion across catch", nil},
+		{"no return merge", `function f(){try {const {performance}=require("perf_hooks");if(performance){return {performance};}}catch {}} f();`, "unsupported catch-return operand", nil},
 		{"no general call", `function f(){try {const {performance}=require("perf_hooks");performance.now();}catch {}} f();`, "unsupported effect inside catch region", nil},
 		{"default host", `function f(){try {const {performance}=require("perf_hooks");}catch {}} f();`, "unsupported effect inside catch region", []string{}},
 	} {

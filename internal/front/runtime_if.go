@@ -130,6 +130,9 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 		}
 		return c.fail(c.at(n), "unsupported dynamic branch completion")
 	case shim.Return:
+		if c.catchReturn != nil && c.catchReturnOperand(n.Expression()) {
+			return nil
+		}
 		if c.returnTarget != nil && (n.Expression() == nil || c.isBranchExpression(n.Expression())) {
 			return nil
 		}

@@ -40,8 +40,14 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 		case shim.If:
 			done, err = c.ifStatement(stmt, yield)
 		case shim.For:
+			if c.catchReturn != nil {
+				return completion{}, c.fail(c.at(stmt), "unsupported loop in catch-return activation")
+			}
 			err = c.forStatement(stmt, yield)
 		case shim.Return:
+			if c.catchReturn != nil {
+				return c.emitCatchReturn(stmt)
+			}
 			if c.returnTarget != nil {
 				return c.runtimeReturn(stmt)
 			}
@@ -75,6 +81,9 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 			}
 			if c.returnTarget != nil {
 				return completion{}, c.fail(c.at(stmt), "unsupported try in a runtime return activation")
+			}
+			if c.catchReturn != nil {
+				return completion{}, c.fail(c.at(stmt), "unsupported finally in catch-return activation")
 			}
 			t := stmt.AsTryStatement()
 			if t.FinallyBlock == nil {

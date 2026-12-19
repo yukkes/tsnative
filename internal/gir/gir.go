@@ -32,6 +32,7 @@ const (
 	EndCatch
 	CaughtField
 	Rethrow
+	ReturnTry
 )
 
 type Node struct {

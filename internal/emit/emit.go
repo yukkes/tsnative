@@ -54,7 +54,7 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 		if len(branches) != 0 {
 			switch v.Kind {
-			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion, gir.Raise, gir.Try, gir.Catch, gir.EndCatch, gir.CaughtField, gir.Rethrow:
+			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion, gir.Raise, gir.Try, gir.Catch, gir.EndCatch, gir.CaughtField, gir.Rethrow, gir.ReturnTry:
 			default:
 				return nil, fmt.Errorf("only tagged Go nodes permitted inside control blocks at %d", v.Origin)
 			}
@@ -139,7 +139,7 @@ func Source(p gir.Program) ([]byte, error) {
 		case gir.Leave:
 			label := -1
 			for j := len(branches) - 1; j >= 0; j-- {
-				if branches[j].kind == gir.Try {
+				if branches[j].kind == gir.Try && !branches[j].hasElse {
 					break
 				}
 				if branches[j].kind == gir.Region {
@@ -177,6 +177,18 @@ func Source(p gir.Program) ([]byte, error) {
 			}
 			branches = append(branches, branchScope{kind: gir.Try, label: s.label, hasElse: true})
 			fmt.Fprintf(&body, "}); ok%d {\n_ = caught%d\n", s.label, s.label)
+		case gir.ReturnTry:
+			found := false
+			for j := len(branches) - 1; j >= 0; j-- {
+				if s := branches[j]; s.kind == gir.Try {
+					found = !s.hasElse && uint32(s.label) == v.Operand
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("return outside its Go callback at %d", v.Origin)
+			}
+			body.WriteString("return\n")
 		case gir.CaughtField:
 			if !activeCatch(v.Operand) || defined[v.ID] || (v.Text != "name" && v.Text != "message") {
 				return nil, fmt.Errorf("invalid Go catch field at %d", v.Origin)

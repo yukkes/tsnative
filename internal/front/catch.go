@@ -49,7 +49,19 @@ func (c *compiler) checkCatchArm(n *shim.Node) error {
 			}
 			return c.checkCatchArm(b.ElseStatement)
 		}
-	case shim.Return, shim.Break, shim.Continue:
+	case shim.Return:
+		if c.catchReturn == nil {
+			e := c.fail(c.at(n), "unsupported abrupt completion across catch")
+			if !c.enableCatchReturn && len(c.active) != 0 {
+				return &catchReturnNeeded{e}
+			}
+			return e
+		}
+		if c.catchReturnOperand(n.Expression()) {
+			return nil
+		}
+		return c.fail(c.at(n), "unsupported catch-return operand")
+	case shim.Break, shim.Continue:
 		return c.fail(c.at(n), "unsupported abrupt completion across catch")
 	case shim.Throw:
 		if c.caughtBinding(n.Expression()) != nil || c.lexicalError(n.Expression()) != nil {
@@ -91,6 +103,10 @@ func (c *compiler) tryCatch(n *shim.Node, yield consumer) error {
 	if yield != nil || c.returnTarget != nil || c.loopDepth > 0 || c.tryDepth > 0 || c.runtimeArmDepth > c.catchDepth || t.FinallyBlock != nil {
 		return c.fail(c.at(n), "unsupported catch with finally or nonlocal activation")
 	}
+	ownsReturn := c.catchReturn != nil && containsCatchReturn(n, false)
+	if ownsReturn && c.catchDepth != 0 {
+		return c.fail(c.at(n), "unsupported nested catch return")
+	}
 	handler := t.CatchClause.AsCatchClause()
 	var param *shim.Node
 	if v := handler.VariableDeclaration; v != nil {
@@ -117,12 +133,19 @@ func (c *compiler) tryCatch(n *shim.Node, yield consumer) error {
 	c.runtimeArmDepth++
 	c.catchDepth++
 	defer func() { c.runtimeArmDepth--; c.catchDepth-- }()
+	if ownsReturn {
+		c.catchReturn.protected = &id
+		defer func() { c.catchReturn.protected = nil }()
+	}
 	if done, e := c.block(t.TryBlock, nil); e != nil {
 		return e
-	} else if done.kind != normal {
+	} else if done.kind != normal && !(ownsReturn && done.kind == runtimeTransfer) {
 		return c.fail(c.at(n), "unsupported abrupt completion across catch")
 	}
 	c.p = append(c.p, ir.Catch{Span: span})
+	if ownsReturn {
+		c.catchReturn.protected = nil
+	}
 	old := c.scope
 	defer func() { c.scope = old }()
 	if param != nil {
@@ -133,9 +156,12 @@ func (c *compiler) tryCatch(n *shim.Node, yield consumer) error {
 	}
 	if done, e := c.block(handler.Block, nil); e != nil {
 		return e
-	} else if done.kind != normal {
+	} else if done.kind != normal && !(ownsReturn && done.kind == runtimeTransfer) {
 		return c.fail(c.at(n), "unsupported abrupt completion across catch")
 	}
 	c.p = append(c.p, ir.EndCatch{Span: span})
+	if ownsReturn {
+		c.finishCatchReturn(n)
+	}
 	return nil
 }

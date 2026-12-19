@@ -101,6 +101,16 @@ type Try struct {
 }
 type Catch struct{ Span }
 type EndCatch struct{ Span }
+
+// ReturnTry exits only the named protected Go callback after the frontend
+// has committed a separate result and completion bit.
+type ReturnTry struct {
+	Span
+	Caught ValueID
+}
+
+func (ReturnTry) operation() {}
+
 type CaughtField struct {
 	Span
 	ID, Caught ValueID

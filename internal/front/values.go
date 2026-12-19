@@ -1,6 +1,7 @@
 package front
 
 import (
+	"errors"
 	"github.com/microsoft/typescript-go/tsnative"
 	"github.com/yukkes/tsnative/internal/ir"
 	"maps"
@@ -42,14 +43,25 @@ func CompileWithOptions(path, text string, options CompileOptions) (ir.Program, 
 	if p, err := s.stringsOnly(nodes, options.IgnoreDebugger); err == nil {
 		return p, nil
 	}
-	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: options.KeyAdapter, ignoreDebugger: options.IgnoreDebugger, nodeCJS: options.NodeCJS}
-	if _, e := c.module(&s, nodes); e != nil {
-		return nil, e
+	compile := func(catchReturn bool) (ir.Program, error) {
+		c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: options.KeyAdapter, ignoreDebugger: options.IgnoreDebugger, nodeCJS: options.NodeCJS, enableCatchReturn: catchReturn}
+		if _, e := c.module(&s, nodes); e != nil {
+			return nil, e
+		}
+		if e := c.drain(); e != nil {
+			return nil, e
+		}
+		return c.p, nil
 	}
-	if e := c.drain(); e != nil {
-		return nil, e
+	p, e := compile(false)
+	var needed *catchReturnNeeded
+	if errors.As(e, &needed) {
+		// The old path actually encountered an unsupported catch return.
+		// Retry from a clean compiler; do not switch an already successful
+		// activation merely because an unreachable branch contains a catch.
+		return compile(true)
 	}
-	return c.p, nil
+	return p, e
 }
 
 type value struct {
@@ -74,25 +86,27 @@ type value struct {
 	nodeHost        nodeHostValue
 }
 type compiler struct {
-	intrinsics      map[ir.Builtin]value
-	receiver        *value
-	home            *class
-	staticSuper     bool
-	loopDepth       int
-	runtimeArmDepth int
-	tryDepth        int
-	catchDepth      int
-	returnTarget    *returnRegion
-	jobs            []job
-	ticks           []job
-	nodeCJS         bool
-	esmJobs         bool
-	keyAdapter      string
-	ignoreDebugger  bool
-	modules         map[string]exports
-	pending         map[string][]pendingImport
-	namespaces      map[string]*cell
-	enumSource      map[string]enumSource
+	intrinsics        map[ir.Builtin]value
+	receiver          *value
+	home              *class
+	staticSuper       bool
+	loopDepth         int
+	runtimeArmDepth   int
+	tryDepth          int
+	catchDepth        int
+	catchReturn       *catchReturnRegion
+	enableCatchReturn bool
+	returnTarget      *returnRegion
+	jobs              []job
+	ticks             []job
+	nodeCJS           bool
+	esmJobs           bool
+	keyAdapter        string
+	ignoreDebugger    bool
+	modules           map[string]exports
+	pending           map[string][]pendingImport
+	namespaces        map[string]*cell
+	enumSource        map[string]enumSource
 	*source
 	*scope
 	active map[*shim.Node]bool
@@ -142,6 +156,9 @@ func (c *compiler) statement(n *shim.Node) error {
 	case shim.Namespace:
 		return c.runtimeNamespace(n)
 	case shim.ForOf:
+		if c.catchReturn != nil {
+			return c.fail(c.at(n), "unsupported loop in catch-return activation")
+		}
 		return c.forOf(n)
 	case shim.Function, shim.Interface, shim.TypeAlias:
 		return nil
