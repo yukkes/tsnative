@@ -135,6 +135,16 @@ func (c *compiler) statement(n *shim.Node) error {
 		if c.names[name.Text()] != nil {
 			return c.fail(c.at(name), "duplicate binding "+name.Text())
 		}
+		if init != nil && !mutable && !shim.Exported(n) && !c.scope.namespace && len(c.active) != 0 {
+			if class, args, ok := c.errorConstructor(init); ok {
+				err, e := c.lowerError(init, class, args)
+				if e != nil {
+					return e
+				}
+				c.names[name.Text()] = &cell{exception: &err}
+				return nil
+			}
+		}
 		var v value
 		var e error
 		if init == nil {
@@ -244,6 +254,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return c.apply(x, ir.Missing), nil
 		}
 		if b := c.lookup(x.Text()); b != nil {
+			if b.exception != nil {
+				return value{}, c.fail(c.at(x), "unsupported Error binding use outside direct throw")
+			}
 			return c.readCell(x, b), nil
 		}
 		if id, imported, pending := c.pendingName(x.Text()); pending {
@@ -537,7 +550,16 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return c.apply(x, ir.Multiply, a, z), nil
 		}
 		if op == shim.Plus && a.fields == nil && z.fields == nil {
-			return c.apply(x, ir.Add, a, z), nil
+			out := c.apply(x, ir.Add, a, z)
+			// With two proven primitives, a known string operand makes
+			// addition string concatenation. Keep that fact for consumers
+			// such as conditional results and Error messages.
+			leftTag, leftPrimitive := c.primitiveTag(a)
+			rightTag, rightPrimitive := c.primitiveTag(z)
+			if leftPrimitive && rightPrimitive && (leftTag == "string" || rightTag == "string") {
+				return scalarValue(out.id, "string"), nil
+			}
+			return out, nil
 		}
 	case shim.Call:
 		if !directCall(x) {

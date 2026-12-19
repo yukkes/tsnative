@@ -54,7 +54,14 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 		return c.checkRuntimeArmWithFacts(stmt.ElseStatement, writes, blocked)
 	case shim.Variable:
 		name, init := shim.Const(n)
-		if name != nil && !shim.Exported(n) && init != nil && c.isBranchExpression(init) {
+		if name != nil && !shim.Exported(n) && init != nil {
+			acceptable := c.isBranchExpression(init)
+			if class, args, ok := c.errorConstructor(init); ok && len(c.active) != 0 && !blocked[class] {
+				acceptable = len(args) == 0 || c.isBranchExpression(args[0])
+			}
+			if !acceptable {
+				return c.fail(c.at(n), "unsupported dynamic branch declaration")
+			}
 			// The arm is checked before its lexical scope exists.
 			// Do not let a declaration replace a builtin accepted
 			// by that check with a user-supplied callable.
@@ -99,6 +106,11 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 	case shim.Debugger:
 		return c.debuggerStatement(n)
 	case shim.Throw:
+		// The guard precedes declaration execution; an identifier throw in
+		// an activation must still resolve to a bound Error when emitted.
+		if len(c.active) != 0 && shim.Unwrap(n.Expression()).Kind == shim.Identifier {
+			return nil
+		}
 		if _, args, ok := c.errorConstructor(n.Expression()); ok && (len(args) == 0 || c.isBranchExpression(args[0])) {
 			return nil
 		}

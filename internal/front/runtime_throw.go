@@ -5,6 +5,14 @@ import (
 	"github.com/yukkes/tsnative/internal/ir"
 )
 
+// This initial representation preserves constructor-time argument evaluation
+// for immutable lexical bindings used only by throw. Nothing here models
+// object properties, stack APIs, catch or arbitrary thrown values.
+type boundError struct {
+	name    string
+	message ir.ValueID
+}
+
 func (c *compiler) errorConstructor(n *shim.Node) (string, []*shim.Node, bool) {
 	x := shim.Unwrap(n)
 	if x.Kind != shim.New || len(x.Arguments()) > 1 || len(x.TypeArguments()) != 0 {
@@ -17,14 +25,7 @@ func (c *compiler) errorConstructor(n *shim.Node) (string, []*shim.Node, bool) {
 	return name.Text(), x.Arguments(), true
 }
 
-func (c *compiler) throwStatement(n *shim.Node) error {
-	if c.tryDepth > 0 {
-		return c.fail(c.at(n), "unsupported throw through try/finally")
-	}
-	name, args, ok := c.errorConstructor(n.Expression())
-	if !ok {
-		return c.fail(c.at(n), "unsupported statement: throw (expected a direct Error constructor)")
-	}
+func (c *compiler) lowerError(n *shim.Node, name string, args []*shim.Node) (boundError, error) {
 	var msg value
 	var e error
 	if len(args) == 0 {
@@ -33,11 +34,37 @@ func (c *compiler) throwStatement(n *shim.Node) error {
 		msg, e = c.expr(args[0])
 	}
 	if e != nil {
-		return e
+		return boundError{}, e
 	}
 	if _, primitive := c.primitiveTag(msg); !primitive {
-		return c.fail(c.at(n), "unsupported error message conversion")
+		return boundError{}, c.fail(c.at(n), "unsupported error message conversion")
 	}
-	c.p = append(c.p, ir.Raise{Span: c.span(c.at(n)), Name: name, Message: msg.id})
+	return boundError{name: name, message: msg.id}, nil
+}
+
+func (c *compiler) throwStatement(n *shim.Node) error {
+	if c.tryDepth > 0 {
+		return c.fail(c.at(n), "unsupported throw through try/finally")
+	}
+	x := shim.Unwrap(n.Expression())
+	if x.Kind == shim.Identifier {
+		if b := c.lookup(x.Text()); b != nil && b.exception != nil {
+			c.raise(n, *b.exception)
+			return nil
+		}
+	}
+	name, args, ok := c.errorConstructor(x)
+	if !ok {
+		return c.fail(c.at(n), "unsupported statement: throw (expected a direct Error constructor)")
+	}
+	err, e := c.lowerError(n, name, args)
+	if e != nil {
+		return e
+	}
+	c.raise(n, err)
 	return nil
+}
+
+func (c *compiler) raise(n *shim.Node, err boundError) {
+	c.p = append(c.p, ir.Raise{Span: c.span(c.at(n)), Name: err.name, Message: err.message})
 }

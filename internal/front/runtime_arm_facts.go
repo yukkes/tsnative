@@ -76,7 +76,7 @@ func (c *compiler) runtimeTruthWithoutEvaluation(n *shim.Node, blocked map[strin
 			return false, true
 		}
 		b := c.lookup(name)
-		if b == nil || b.slot != nil {
+		if b == nil || b.slot != nil || b.exception != nil {
 			return false, false
 		}
 		v := b.current

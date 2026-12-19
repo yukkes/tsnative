@@ -8,12 +8,15 @@ import (
 // A binding is a cell. Copying a value snapshots its current IR definition,
 // while closures keep the defining environment and resolve the cell on use.
 type cell struct {
-	current value
-	mutable bool
-	owner   *value
-	slot    *ir.ValueID
-	slotTag string
-	key     string
+	// exception is a confined built-in Error binding, not a general object
+	// value. Only throw may consume it.
+	exception *boundError
+	current   value
+	mutable   bool
+	owner     *value
+	slot      *ir.ValueID
+	slotTag   string
+	key       string
 }
 type scope struct {
 	parent    *scope
