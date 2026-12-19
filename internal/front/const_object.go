@@ -12,12 +12,16 @@ func (c *compiler) localConstObject(n *shim.Node) ([]*shim.Node, *shim.Node, boo
 }
 
 func (c *compiler) bindConstObject(n *shim.Node, bindings []*shim.Node, init *shim.Node) error {
-	if c.runtimeArmDepth != 0 {
+	inRegion := c.runtimeArmDepth != 0
+	if inRegion && (c.catchDepth == 0 || c.runtimeArmDepth != c.catchDepth || !c.confinedPerfBinding(bindings, init)) {
 		return c.fail(c.at(n), "unsupported dynamic const object binding")
 	}
 	object, err := c.expr(init)
 	if err != nil {
 		return err
+	}
+	if inRegion && object.nodeHost != nodePerfModule {
+		return c.fail(c.at(init), "expected confined Node perf_hooks binding")
 	}
 	if object.nodeHost == nodePerfModule {
 		if len(bindings) != 1 || !shim.Named(bindings[0].Name(), "performance") {

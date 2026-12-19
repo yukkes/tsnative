@@ -14,19 +14,44 @@ const (
 	nodePerfNowFunction
 )
 
-func (c *compiler) nodeRequire(call *shim.Node) (value, error) {
+func nodeRequireLiteral(call *shim.Node) (string, bool) {
 	args := call.Arguments()
 	if len(args) != 1 || shim.Unwrap(args[0]).Kind != shim.String {
+		return "", false
+	}
+	return shim.Unwrap(args[0]).Text(), true
+}
+
+func perfHooksSpecifier(name string) bool {
+	return name == "perf_hooks" || name == "node:perf_hooks"
+}
+
+func (c *compiler) nodeRequire(call *shim.Node) (value, error) {
+	name, literal := nodeRequireLiteral(call)
+	if !literal {
 		return value{}, c.fail(c.at(call), "Node CJS require expects one built-in string literal")
 	}
-	switch shim.Unwrap(args[0]).Text() {
-	case "perf_hooks", "node:perf_hooks":
-		v := c.apply(call, ir.NodePerfModule)
-		v.nodeHost, v.runtimeTag = nodePerfModule, "object"
-		return v, nil
-	default:
-		return value{}, c.fail(c.at(args[0]), "unsupported Node CJS built-in specifier")
+	if !perfHooksSpecifier(name) {
+		return value{}, c.fail(c.at(call.Arguments()[0]), "unsupported Node CJS built-in specifier")
 	}
+	v := c.apply(call, ir.NodePerfModule)
+	v.nodeHost, v.runtimeTag = nodePerfModule, "object"
+	return v, nil
+}
+
+// The catch preflight and the actual binding use the same narrow
+// literal specifier and lexical lookup as the CJS loader. In particular,
+// preflight alone is not a proof, because its block scope is not entered.
+func (c *compiler) confinedPerfBinding(bindings []*shim.Node, initializer *shim.Node) bool {
+	if !c.nodeCJS || len(bindings) != 1 || !shim.Named(bindings[0].Name(), "performance") {
+		return false
+	}
+	call := stripAssertions(initializer)
+	if !directCall(call) || !shim.Named(stripAssertions(call.Expression()), "require") || !c.global("require") {
+		return false
+	}
+	name, ok := nodeRequireLiteral(call)
+	return ok && perfHooksSpecifier(name)
 }
 
 func (c *compiler) nodePerformance(n *shim.Node, module value) value {

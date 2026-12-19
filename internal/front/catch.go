@@ -60,6 +60,9 @@ func (c *compiler) checkCatchArm(n *shim.Node) error {
 		}
 		return c.fail(c.at(n), "unsupported throw inside catch region (expected a direct Error or known binding)")
 	case shim.Variable:
+		if bindings, init, ok := c.localConstObject(n); ok && c.confinedPerfBinding(bindings, init) {
+			return nil
+		}
 		name, init := shim.Const(n)
 		if name == nil || init == nil || shim.Exported(n) {
 			break

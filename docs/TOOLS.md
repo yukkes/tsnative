@@ -152,3 +152,9 @@ JavaScript exceptions. This slice rejects escaping bindings, arbitrary
 thrown values, catch with finally, control transfer out of a protected
 block, and other unproved dynamic effects. Existing try/finally handling
 is separate.
+
+In that synchronous catch region, a function-local const shorthand
+`{performance}` may take the exact CJS perf_hooks module through the
+existing loader. This admits neither another module nor an arbitrary
+call or mutable/destructured alias. The binding remains within its
+lexical arm; return merging and general effects stay unsupported.
