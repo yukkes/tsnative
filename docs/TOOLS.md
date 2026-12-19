@@ -141,8 +141,8 @@ the same performance identity, `timeOrigin` and the direct zero-argument
 `now()` method. The clock starts at native command entry and measures
 elapsed monotonic milliseconds. The command does not load a file or an
 npm package; unsupported spellings, escaped require, dynamic arguments,
-other modules, detached methods, full reflection and the timing-entry API
-are diagnosed rather than simulated. This is not a Node module resolver.
+other modules, detached methods, full reflection and timeline operations
+beyond the separately described mark subset are diagnosed rather than simulated. This is not a Node module resolver.
 
 A confined synchronous try/catch may catch built-in Errors produced by
 supported direct throws. A simple optional binding can read its name and
@@ -182,3 +182,15 @@ reference exposed by perf_hooks. TypeScript ambient declarations alone
 do not enable the profile. Lexical scope and TDZ still govern resolution.
 Arbitrary globalThis use, overrides, deletion, custom getters and distinct
 host realms are not provided by this profile.
+
+With the same stock CJS profile, call `performance.mark(name)` directly
+with one proven string and no options, and call `performance.clearMarks()`
+or pass one proven string or `undefined`. The runtime records distinct
+entries on the monotonic clock and clears all marks or all matching names.
+The returned reference has the inherited `name`, `entryType`,
+`startTime`, `duration`, and `detail` fields, none of which are own
+properties. The compiler supports reading those fields, reference equality,
+`Object.keys`, and string-key `Object.hasOwn` on a mark entry. It does
+not model attached observers, timeline queries, options or coercion,
+detached calls, arbitrary inspection or mutation of entries, measures,
+or additional realms.

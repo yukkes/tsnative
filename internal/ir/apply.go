@@ -4,11 +4,16 @@ package ir
 type Builtin string
 
 const (
-	NodePerfModule      Builtin = "NodePerfModule"
-	NodePerfObject      Builtin = "NodePerfObject"
-	NodePerfOrigin      Builtin = "NodePerfOrigin"
-	NodePerfNow         Builtin = "NodePerfNow"
-	NodePerfNowFunction Builtin = "NodePerfNowFunction"
+	NodePerfModule             Builtin = "NodePerfModule"
+	NodePerfObject             Builtin = "NodePerfObject"
+	NodePerfOrigin             Builtin = "NodePerfOrigin"
+	NodePerfNow                Builtin = "NodePerfNow"
+	NodePerfNowFunction        Builtin = "NodePerfNowFunction"
+	NodePerfMarkFunction       Builtin = "NodePerfMarkFunction"
+	NodePerfClearMarksFunction Builtin = "NodePerfClearMarksFunction"
+	NodePerfMark               Builtin = "NodePerfMark"
+	NodePerfClearMarks         Builtin = "NodePerfClearMarks"
+	NodePerfMarkField          Builtin = "NodePerfMarkField"
 
 	ErrorStack    Builtin = "ErrorStack"
 	RegexpIndex   Builtin = "RegexpIndex"
@@ -63,11 +68,16 @@ const (
 )
 
 var arity = map[Builtin]int{
-	NodePerfModule:      0,
-	NodePerfObject:      1,
-	NodePerfOrigin:      1,
-	NodePerfNow:         1,
-	NodePerfNowFunction: 1,
+	NodePerfModule:             0,
+	NodePerfObject:             1,
+	NodePerfOrigin:             1,
+	NodePerfNow:                1,
+	NodePerfNowFunction:        1,
+	NodePerfMarkFunction:       1,
+	NodePerfClearMarksFunction: 1,
+	NodePerfMark:               2,
+	NodePerfClearMarks:         2,
+	NodePerfMarkField:          2,
 
 	ErrorStack:    3,
 	RegexpIndex:   1,

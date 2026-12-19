@@ -58,7 +58,7 @@ func TestNodePerfHooksBoundaries(t *testing.T) {
 		{"mutation", "require('perf_hooks').performance.now = () => 0;", "unsupported expression"},
 		{"reflect", "console.log(JSON.stringify({p:require('perf_hooks').performance}));", "unsupported Node perf_hooks serialization"},
 		{"detached", "const f=require('perf_hooks').performance.now; f();", "unsupported non-callable value"},
-		{"timeline", "console.log(typeof require('perf_hooks').performance.mark);", "unsupported Node perf_hooks field mark"},
+		{"timeline query", "console.log(typeof require('perf_hooks').performance.getEntries);", "unsupported Node perf_hooks field getEntries"},
 		{"overload", "require('perf_hooks').performance.now(1);", "unsupported Node perf_hooks call now"},
 		{"lexical TDZ", "function f(){ console.log(typeof require); const require=()=>1; } f();", "unknown name require"},
 	} {

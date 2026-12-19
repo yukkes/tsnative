@@ -719,7 +719,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if o.fields == nil || o.array {
+			if o.array || (o.fields == nil && o.nodeHost != nodePerfMarkEntry) {
 				break
 			}
 			a := c.apply(x, ir.Keys, o)
@@ -749,7 +749,8 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if o.fields != nil && k.fields == nil && k.nodeHost == noNodeHost {
+			if o.nodeHost == nodePerfMarkEntry && k.isString ||
+				o.fields != nil && k.fields == nil && k.nodeHost == noNodeHost {
 				return c.apply(x, ir.HasOwn, o, k), nil
 			}
 		case len(args) == 1 && c.global("Number") && shim.Named(x.Expression(), "Number"):

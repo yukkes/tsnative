@@ -12,6 +12,9 @@ const (
 	nodePerfModule
 	nodePerfObject
 	nodePerfNowFunction
+	nodePerfMarkFunction
+	nodePerfClearMarksFunction
+	nodePerfMarkEntry
 )
 
 func nodeRequireLiteral(call *shim.Node) (string, bool) {
@@ -72,15 +75,69 @@ func (c *compiler) nodePerfMember(n *shim.Node, o value) (value, error) {
 			v := c.apply(n, ir.NodePerfNowFunction, o)
 			v.nodeHost, v.runtimeTag = nodePerfNowFunction, "function"
 			return v, nil
+		case o.nodeHost == nodePerfObject && key == "mark":
+			v := c.apply(n, ir.NodePerfMarkFunction, o)
+			v.nodeHost, v.runtimeTag = nodePerfMarkFunction, "function"
+			return v, nil
+		case o.nodeHost == nodePerfObject && key == "clearMarks":
+			v := c.apply(n, ir.NodePerfClearMarksFunction, o)
+			v.nodeHost, v.runtimeTag = nodePerfClearMarksFunction, "function"
+			return v, nil
+		case o.nodeHost == nodePerfMarkEntry:
+			switch key {
+			case "name", "entryType":
+				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "string"), nil
+			case "startTime", "duration":
+				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "number"), nil
+			case "detail":
+				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "null"), nil
+			}
 		}
 	}
 	return value{}, c.fail(c.at(n.Name()), "unsupported Node perf_hooks field "+key)
 }
 
 func (c *compiler) nodePerfCall(call, p *shim.Node, receiver value) (value, error) {
-	if receiver.nodeHost == nodePerfObject && shim.Named(p.Name(), "now") &&
-		p.QuestionDotToken() == nil && len(call.Arguments()) == 0 {
-		return scalarValue(c.apply(call, ir.NodePerfNow, receiver).id, "number"), nil
+	if receiver.nodeHost == nodePerfObject && p.QuestionDotToken() == nil {
+		args := call.Arguments()
+		switch p.Name().Text() {
+		case "now":
+			if len(args) == 0 {
+				return scalarValue(c.apply(call, ir.NodePerfNow, receiver).id, "number"), nil
+			}
+		case "mark":
+			if len(args) != 1 {
+				return value{}, c.fail(c.at(p.Name()), "Node performance.mark expects one string name and no options")
+			}
+			name, err := c.expr(args[0])
+			if err != nil {
+				return value{}, err
+			}
+			if !name.isString {
+				return value{}, c.fail(c.at(args[0]), "Node performance.mark expects a proven string name")
+			}
+			v := c.apply(call, ir.NodePerfMark, receiver, name)
+			v.nodeHost, v.runtimeTag = nodePerfMarkEntry, "object"
+			return v, nil
+		case "clearMarks":
+			var name value
+			switch len(args) {
+			case 0:
+				name = c.apply(call, ir.Missing)
+			case 1:
+				var err error
+				name, err = c.expr(args[0])
+				if err != nil {
+					return value{}, err
+				}
+				if !name.isString && !name.undefined {
+					return value{}, c.fail(c.at(args[0]), "Node performance.clearMarks expects a proven string name or undefined")
+				}
+			default:
+				return value{}, c.fail(c.at(p.Name()), "Node performance.clearMarks expects at most one name")
+			}
+			return scalarValue(c.apply(call, ir.NodePerfClearMarks, receiver, name).id, "undefined"), nil
+		}
 	}
 	return value{}, c.fail(c.at(p.Name()), "unsupported Node perf_hooks call "+p.Name().Text())
 }

@@ -11,6 +11,7 @@ const (
 	BooleanKind
 	ArrayKind
 	FunctionKind
+	PerformanceMarkKind
 )
 
 type Value struct {
