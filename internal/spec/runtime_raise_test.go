@@ -80,7 +80,7 @@ Diagnostics.run();`
 	}
 }
 
-func TestRuntimeErrorUnknownFailureHelperRemainsRejected(t *testing.T) {
+func TestRuntimeErrorKnownFailureHelper(t *testing.T) {
 	const src = `function fail() { throw new Error("outer"); }
 namespace Diagnostics {
 	function fail() { throw new Error("inner"); }
@@ -90,12 +90,9 @@ Diagnostics.assert(Object.is(0,1));`
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
 	ref := execute(t, dir, false, "node", "--experimental-transform-types", "--no-warnings", "input.ts")
-	got := execute(t, dir, false, compiler(t), "build", "input.ts", "-o", "app")
+	got := execute(t, t.TempDir(), true, native(t, compiler(t), src))
 	if ref.status != 1 || ref.stdout != "" || !strings.Contains(ref.stderr, "\nError: inner\n") ||
-		got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, "unsupported dynamic branch effect") {
+		got != (result{status: ref.status, stdout: ref.stdout, stderr: "Error: inner\n"}) {
 		t.Fatal(ref, got)
-	}
-	if _, e := os.Stat(filepath.Join(dir, "app")); !os.IsNotExist(e) {
-		t.Fatal(e)
 	}
 }

@@ -35,7 +35,7 @@ func TestFrontendRuntimeForBoundaries(t *testing.T) {
 	for _, tc := range []struct{ name, src, message string }{
 		{"complex update", `for(let i=0;i<1;i=i+1) console.log(i);`, "unsupported for update"},
 		{"object return", `function f(){for(let i=0;i<1;i++){return {};}return 0;} console.log(f());`, "unsupported dynamic branch completion"},
-		{"arbitrary callback", `function f(x:number){console.log(x);} for(let i=0;i<1;i++){f(i);}`, "unsupported dynamic branch effect"},
+		{"arbitrary callback", `function f(x:number){console.log(x);} let callback=f; for(let i=0;i<1;i++){callback(i);}`, "unsupported dynamic branch effect"},
 		{"unrelated mutation", `const o={x:0}; for(let i=0;i<1;i++) o.x=i;`, "unsupported dynamic branch effect"},
 		{"label", `for(let i=0;i<1;i++) { break other; }`, "unsupported labeled break"},
 	} {

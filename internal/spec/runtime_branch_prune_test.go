@@ -40,7 +40,7 @@ func TestRuntimeIfDoesNotSkipUnprovenArm(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			src := `function helper(){console.log("effect");} function run(verbose?:string){ if(Object.is(1,1)){ ` + tc.body + ` } } run(` + tc.arg + `);`
+			src := `let effects=0; function helper(){effects++;console.log("effect");} function run(verbose?:string){ if(Object.is(1,1)){ ` + tc.body + ` } } run(` + tc.arg + `);`
 			write(t, filepath.Join(dir, "input.ts"), []byte(src), 0600)
 			ref := execute(t, dir, false, "node", "input.ts")
 			if ref != (result{stdout: "effect\n"}) {

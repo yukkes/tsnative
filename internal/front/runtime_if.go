@@ -77,6 +77,14 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 				}
 			}
 		}
+		if c.runtimeHelper(x) != nil {
+			for _, arg := range x.Arguments() {
+				if !c.isBranchExpression(arg) {
+					return c.fail(c.at(arg), "unsupported runtime helper argument effect")
+				}
+			}
+			return nil
+		}
 		if c.isKnownArrayPush(x) && c.isBranchExpression(x.Arguments()[0]) {
 			return nil
 		}

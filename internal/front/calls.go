@@ -147,6 +147,10 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	defer func() { delete(c.active, fn.node); c.scope, c.source = old, src }()
 	body := fn.node.Body()
 	var stmts []*shim.Node
+	guardHelper := c.runtimeArmDepth > 0 && body.Kind == shim.Block
+	if guardHelper && !eligibleRuntimeHelper(fn) {
+		return value{}, c.fail(c.at(body), "unsupported runtime helper activation")
+	}
 	if body.Kind == shim.Block {
 		stmts = body.AsBlock().Statements.Nodes
 	}
@@ -208,6 +212,17 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	}
 	if body.Kind != shim.Block {
 		return c.expr(body)
+	}
+	if guardHelper {
+		var writes []*cell
+		if e := c.checkRuntimeArm(body, &writes); e != nil {
+			return value{}, e
+		}
+		// A call emitted in one runtime arm may not change compiler
+		// state or introduce a slot that another arm expects to exist.
+		if len(writes) != 0 {
+			return value{}, c.fail(c.at(body), "unsupported write in runtime helper")
+		}
 	}
 	if fn.node.Kind != shim.Constructor && includesLoopReturn(stmts) {
 		return c.runReturnRegion(body, stmts)
