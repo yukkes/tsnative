@@ -16,19 +16,37 @@ func Source(p gir.Program) ([]byte, error) {
 	records := map[uint32]map[string]int{}
 	tagged, slots, defined := map[uint32]bool{}, map[uint32]bool{}, map[uint32]bool{}
 	type branchScope struct {
+		kind    gir.Kind
+		label   int
 		locals  []uint32
 		slots   []uint32
 		hasElse bool
 	}
 	var branches []branchScope
+	top := func() *branchScope {
+		if len(branches) == 0 {
+			return nil
+		}
+		return &branches[len(branches)-1]
+	}
+	pop := func() {
+		scope := top()
+		for _, id := range scope.locals {
+			delete(tagged, id)
+		}
+		for _, id := range scope.slots {
+			delete(slots, id)
+		}
+		branches = branches[:len(branches)-1]
+	}
 	prints := false
-	for _, v := range p {
+	for i, v := range p {
 		if (v.Kind == gir.Record || v.Kind == gir.Allocate || v.Kind == gir.Literal || v.Kind == gir.Get) && (objects[v.ID] != nil || values[v.ID] != "") {
 			return nil, fmt.Errorf("duplicate v%d", v.ID)
 		}
 		if len(branches) != 0 {
 			switch v.Kind {
-			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load:
+			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion:
 			default:
 				return nil, fmt.Errorf("only tagged Go nodes permitted inside control blocks at %d", v.Origin)
 			}
@@ -38,10 +56,10 @@ func Source(p gir.Program) ([]byte, error) {
 			if !tagged[v.Operand] {
 				return nil, fmt.Errorf("undefined condition v%d", v.Operand)
 			}
-			branches = append(branches, branchScope{})
+			branches = append(branches, branchScope{kind: gir.If})
 			fmt.Fprintf(&body, "if rt.Truthy(v%d) {\n", v.Operand)
 		case gir.Else, gir.EndIf:
-			if len(branches) == 0 {
+			if top() == nil || top().kind != gir.If {
 				return nil, fmt.Errorf("unmatched Go control node at %d", v.Origin)
 			}
 			scope := &branches[len(branches)-1]
@@ -63,6 +81,71 @@ func Source(p gir.Program) ([]byte, error) {
 				branches = branches[:len(branches)-1]
 				body.WriteString("}\n")
 			}
+		case gir.Loop:
+			branches = append(branches, branchScope{kind: gir.Loop, label: i})
+			fmt.Fprintf(&body, "loop%d: for {\n", i)
+		case gir.LoopCheck:
+			if top() == nil || top().kind != gir.Loop || top().hasElse || !tagged[v.Operand] {
+				return nil, fmt.Errorf("invalid Go loop check at %d", v.Origin)
+			}
+			label := top().label
+			fmt.Fprintf(&body, "if !rt.Truthy(v%d) { break loop%d }\nbody%d: for {\n", v.Operand, label, label)
+			branches = append(branches, branchScope{kind: gir.LoopCheck, label: label})
+		case gir.LoopPost:
+			if top() == nil || top().kind != gir.LoopCheck {
+				return nil, fmt.Errorf("unmatched Go loop post at %d", v.Origin)
+			}
+			fmt.Fprintf(&body, "break body%d\n}\n", top().label)
+			pop()
+			top().hasElse = true
+		case gir.EndLoop:
+			if top() == nil || top().kind != gir.Loop || !top().hasElse {
+				return nil, fmt.Errorf("unmatched Go loop end at %d", v.Origin)
+			}
+			pop()
+			body.WriteString("}\n")
+		case gir.Break, gir.Continue:
+			label := -1
+			for j := len(branches) - 1; j >= 0; j-- {
+				switch branches[j].kind {
+				case gir.LoopCheck:
+					label = branches[j].label
+				case gir.Loop, gir.Region:
+					label = -2
+				}
+				if label != -1 {
+					break
+				}
+			}
+			if label < 0 {
+				return nil, fmt.Errorf("Go transfer outside a loop body at %d", v.Origin)
+			}
+			dst := "loop"
+			if v.Kind == gir.Continue {
+				dst = "body"
+			}
+			fmt.Fprintf(&body, "break %s%d\n", dst, label)
+		case gir.Region:
+			branches = append(branches, branchScope{kind: gir.Region, label: i})
+			fmt.Fprintf(&body, "region%d: for {\n", i)
+		case gir.Leave:
+			label := -1
+			for j := len(branches) - 1; j >= 0; j-- {
+				if branches[j].kind == gir.Region {
+					label = branches[j].label
+					break
+				}
+			}
+			if label < 0 {
+				return nil, fmt.Errorf("Go leave outside a region at %d", v.Origin)
+			}
+			fmt.Fprintf(&body, "break region%d\n", label)
+		case gir.EndRegion:
+			if top() == nil || top().kind != gir.Region {
+				return nil, fmt.Errorf("unmatched Go region end at %d", v.Origin)
+			}
+			fmt.Fprintf(&body, "break region%d\n}\n", top().label)
+			pop()
 		case gir.Slot:
 			if !tagged[v.Operand] || defined[v.ID] {
 				return nil, fmt.Errorf("invalid slot initialization at %d", v.Origin)
@@ -162,7 +245,7 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 	}
 	if len(branches) != 0 {
-		return nil, fmt.Errorf("unterminated Go if block")
+		return nil, fmt.Errorf("unterminated Go control block")
 	}
 	header := "package main\n"
 	if prints {

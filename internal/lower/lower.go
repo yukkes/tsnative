@@ -45,6 +45,24 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 			out[i] = gir.Node{Origin: i, Kind: gir.Store, Object: uint32(v.Slot), Operand: uint32(v.Value)}
 		case ir.Load:
 			out[i] = gir.Node{Origin: i, Kind: gir.Load, ID: uint32(v.ID), Object: uint32(v.Slot)}
+		case ir.Loop:
+			out[i] = gir.Node{Origin: i, Kind: gir.Loop}
+		case ir.LoopCheck:
+			out[i] = gir.Node{Origin: i, Kind: gir.LoopCheck, Operand: uint32(v.Condition)}
+		case ir.LoopPost:
+			out[i] = gir.Node{Origin: i, Kind: gir.LoopPost}
+		case ir.EndLoop:
+			out[i] = gir.Node{Origin: i, Kind: gir.EndLoop}
+		case ir.Break:
+			out[i] = gir.Node{Origin: i, Kind: gir.Break}
+		case ir.Continue:
+			out[i] = gir.Node{Origin: i, Kind: gir.Continue}
+		case ir.Region:
+			out[i] = gir.Node{Origin: i, Kind: gir.Region}
+		case ir.Leave:
+			out[i] = gir.Node{Origin: i, Kind: gir.Leave}
+		case ir.EndRegion:
+			out[i] = gir.Node{Origin: i, Kind: gir.EndRegion}
 		case ir.Apply:
 			out[i] = gir.Node{Origin: i, Kind: gir.RuntimeCall, ID: uint32(v.ID), Callee: string(v.Code), Text: v.Literal, Args: operands(v.Args)}
 		case ir.Output:

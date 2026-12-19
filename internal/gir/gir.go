@@ -17,6 +17,15 @@ const (
 	Slot
 	Store
 	Load
+	Loop
+	LoopCheck
+	LoopPost
+	EndLoop
+	Break
+	Continue
+	Region
+	Leave
+	EndRegion
 )
 
 type Node struct {

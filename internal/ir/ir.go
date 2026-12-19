@@ -50,7 +50,7 @@ func (p Program) Validate() error {
 		var id ValueID
 		if len(branches) != 0 {
 			switch op.(type) {
-			case Apply, Output, If, Else, EndIf, Slot, Store, Load:
+			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion:
 			default:
 				return fmt.Errorf("operation %d: only tagged operations permitted inside control blocks", i)
 			}
@@ -63,7 +63,7 @@ func (p Program) Validate() error {
 			branches = append(branches, branchScope{})
 			continue
 		case Else:
-			if len(branches) == 0 || branches[len(branches)-1].hasElse {
+			if len(branches) == 0 || branches[len(branches)-1].kind != ifScope || branches[len(branches)-1].hasElse {
 				return fmt.Errorf("operation %d: unmatched else", i)
 			}
 			scope := &branches[len(branches)-1]
@@ -71,11 +71,72 @@ func (p Program) Validate() error {
 			scope.hasElse = true
 			continue
 		case EndIf:
-			if len(branches) == 0 {
+			if len(branches) == 0 || branches[len(branches)-1].kind != ifScope {
 				return fmt.Errorf("operation %d: unmatched endif", i)
 			}
 			scope := &branches[len(branches)-1]
 			scope.leave(tagged, slots)
+			branches = branches[:len(branches)-1]
+			continue
+		case Loop:
+			branches = append(branches, branchScope{kind: loopHead})
+			continue
+		case LoopCheck:
+			if len(branches) == 0 || branches[len(branches)-1].kind != loopHead || branches[len(branches)-1].hasElse || !tagged[v.Condition] {
+				return fmt.Errorf("operation %d: invalid loop check", i)
+			}
+			branches = append(branches, branchScope{kind: loopBody})
+			continue
+		case LoopPost:
+			if len(branches) < 2 || branches[len(branches)-1].kind != loopBody {
+				return fmt.Errorf("operation %d: unmatched loop post", i)
+			}
+			branches[len(branches)-1].leave(tagged, slots)
+			branches = branches[:len(branches)-1]
+			branches[len(branches)-1].hasElse = true
+			continue
+		case EndLoop:
+			if len(branches) == 0 || branches[len(branches)-1].kind != loopHead || !branches[len(branches)-1].hasElse {
+				return fmt.Errorf("operation %d: unmatched loop end", i)
+			}
+			branches[len(branches)-1].leave(tagged, slots)
+			branches = branches[:len(branches)-1]
+			continue
+		case Break, Continue:
+			inBody := false
+			for j := len(branches) - 1; j >= 0; j-- {
+				if branches[j].kind == loopBody {
+					inBody = true
+					break
+				}
+				if branches[j].kind == loopHead || branches[j].kind == regionScope {
+					break
+				}
+			}
+			if !inBody {
+				return fmt.Errorf("operation %d: transfer outside a loop body", i)
+			}
+			continue
+		case Region:
+			branches = append(branches, branchScope{kind: regionScope})
+			continue
+		case Leave:
+			found := false
+			for j := len(branches) - 1; j >= 0; j-- {
+				if branches[j].kind == regionScope {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("operation %d: leave outside a region", i)
+			}
+			continue
+		case EndRegion:
+			if len(branches) == 0 || branches[len(branches)-1].kind != regionScope {
+				return fmt.Errorf("operation %d: unmatched region end", i)
+			}
+			branches[len(branches)-1].leave(tagged, slots)
 			branches = branches[:len(branches)-1]
 			continue
 		case Slot:
@@ -157,7 +218,7 @@ func (p Program) Validate() error {
 		}
 	}
 	if len(branches) != 0 {
-		return fmt.Errorf("unterminated if block")
+		return fmt.Errorf("unterminated control block")
 	}
 	return nil
 }

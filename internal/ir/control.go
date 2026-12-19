@@ -14,7 +14,17 @@ func (If) operation()    {}
 func (Else) operation()  {}
 func (EndIf) operation() {}
 
+type flowKind uint8
+
+const (
+	ifScope flowKind = iota
+	loopHead
+	loopBody
+	regionScope
+)
+
 type branchScope struct {
+	kind    flowKind
 	locals  []ValueID
 	slots   []ValueID
 	hasElse bool
@@ -49,3 +59,33 @@ type Load struct {
 func (Slot) operation()  {}
 func (Store) operation() {}
 func (Load) operation()  {}
+
+// Loop is a repeated header, then its checked body, then post operations.
+// LoopCheck opens the body. LoopPost closes the body's lexical scope.
+// Continue runs post; Break skips post and leaves the nearest loop.
+type Loop struct{ Span }
+type LoopCheck struct {
+	Span
+	Condition ValueID
+}
+type LoopPost struct{ Span }
+type EndLoop struct{ Span }
+type Break struct{ Span }
+type Continue struct{ Span }
+
+func (Loop) operation()      {}
+func (LoopCheck) operation() {}
+func (LoopPost) operation()  {}
+func (EndLoop) operation()   {}
+func (Break) operation()     {}
+func (Continue) operation()  {}
+
+// Region delimits a one-shot activation; Leave bypasses all intervening
+// loop posts. The caller owns any result slot stored before leaving.
+type Region struct{ Span }
+type Leave struct{ Span }
+type EndRegion struct{ Span }
+
+func (Region) operation()    {}
+func (Leave) operation()     {}
+func (EndRegion) operation() {}
