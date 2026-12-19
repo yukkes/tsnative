@@ -80,7 +80,7 @@ func TestCatchReturnCompletionMatchesNode(t *testing.T) {
 func TestCatchReturnBoundaries(t *testing.T) {
 	cli := compiler(t)
 	for _, tc := range []struct{ name, src, reason string }{
-		{"object", `function f(){try {return {x:1};}catch{} return {x:2};} f();`, "unsupported catch-return operand"},
+		{"unknown reference", `function f(){const x={x:1};try {return x;}catch{} return {x:2};} f();`, "unsupported non-scalar catch return"},
 		{"mixed join", `function f(x){try {if(Object.is(x,1)) return false;}catch{} } f(1);`, "unsupported mixed catch-return result tags"},
 		{"nested return", `function f(){try {try {return false;}catch{}}catch{} return true;} f();`, "unsupported nested catch return"},
 		{"finally", `function f(){try {return false;}catch{}finally{} return true;} f();`, "unsupported catch with finally"},

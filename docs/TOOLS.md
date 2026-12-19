@@ -164,5 +164,14 @@ region when all admitted paths agree on one primitive result tag.
 Protected return evaluates its operand before committing a separate
 completion bit; explicit undefined and false are not fallthrough.
 The exception handler may return or finish normally into the outer
-fallback. This does not admit object/mixed joins, nested returning
+fallback. This does not admit object/primitive mixed joins, nested returning
 catches, finally, loops in that activation, or asynchronous control.
+
+Instead of a primitive, every admitted catch-return path may return a
+fresh literal record with the same statically proved own-data keys and
+field tags. The result slot keeps the actual reference, preserving
+identity, field presence and the selected record's property order.
+This admits primitive fields and the existing immutable Node performance
+reference only. Stored records and later aliases keep normal mutation
+semantics. Mixed records with undefined, different shapes, arbitrary
+aliased input records, computed keys, getters and spreads are rejected.

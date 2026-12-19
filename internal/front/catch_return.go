@@ -13,6 +13,7 @@ type catchReturnRegion struct {
 	result    returnRegion
 	completed ir.ValueID
 	protected *ir.ValueID
+	record    map[string]catchFieldShape
 }
 
 // Search only the current synchronous activation and in-scope catch arms.
@@ -67,12 +68,27 @@ func (c *compiler) runCatchReturnRegion(body *shim.Node, stmts []*shim.Node) (va
 	if r.result.tag == "" {
 		return value{}, c.fail(c.at(body), "unsupported mixed catch-return result tags")
 	}
-	output := scalarValue(ir.ValueID(len(c.p)), r.result.tag)
-	c.p = append(c.p, ir.Load{Span: span, ID: output.id, Slot: r.result.slot})
+	id := ir.ValueID(len(c.p))
+	output := scalarValue(id, r.result.tag)
+	if r.result.tag == catchRecordTag {
+		output = catchRecordResult(id, r.record)
+	}
+	// Loading an object slot keeps its runtime Value/reference. The
+	// caller metadata above does not construct or copy the object.
+	c.p = append(c.p, ir.Load{Span: span, ID: id, Slot: r.result.slot})
 	return output, nil
 }
 
 func (c *compiler) catchReturnOperand(n *shim.Node) bool {
+	if n != nil {
+		if x := stripAssertions(n); x.Kind == shim.Object {
+			return c.catchRecordOperand(x)
+		}
+	}
+	return c.catchScalarReturnOperand(n)
+}
+
+func (c *compiler) catchScalarReturnOperand(n *shim.Node) bool {
 	if n == nil || c.isBranchExpression(n) {
 		return true
 	}
@@ -102,8 +118,13 @@ func (c *compiler) emitCatchReturn(n *shim.Node) (completion, error) {
 		}
 		output = v
 	}
-	tag, ok := c.primitiveTag(output)
-	if !ok || tag == "" {
+	tag, scalar := c.primitiveTag(output)
+	if n.Expression() != nil && stripAssertions(n.Expression()).Kind == shim.Object {
+		if err := c.noteCatchRecord(n, output); err != nil {
+			return completion{}, err
+		}
+		tag = catchRecordTag
+	} else if !scalar || tag == "" {
 		return completion{}, c.fail(c.at(n), "unsupported non-scalar catch return")
 	}
 	r := c.catchReturn

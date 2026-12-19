@@ -65,7 +65,7 @@ console.log("not reached");`
 func TestRuntimeCatchBoundaries(t *testing.T) {
 	cli := compiler(t)
 	for _, tc := range []struct{ name, src, reason string }{
-		{"return", `function f(){try {return {x:1};} catch {} } f();`, "unsupported catch-return operand"},
+		{"return", `function f(){try {return {x:1};} catch {} } f();`, "unsupported mixed catch-return result tags"},
 		{"finally", `try {console.log("t");} catch {} finally {console.log("finally");}`, "unsupported catch with finally"},
 		{"throw non-error", `try { throw {bad:true}; } catch(e) {console.log(e.name);}`, "unsupported throw inside catch region"},
 		{"shadow constructor", `const TypeError=42; try { throw new TypeError("x"); } catch(e) {console.log(e.name);}`, "unsupported throw inside catch region"},
