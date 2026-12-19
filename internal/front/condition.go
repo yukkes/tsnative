@@ -25,6 +25,9 @@ func (c *compiler) condition(n *shim.Node) (bool, error) {
 
 func (c *compiler) testCondition(n *shim.Node) (predicate, error) {
 	x := shim.Unwrap(n)
+	if c.stackCaptureMember(x) {
+		return predicate{known: true, truth: true}, nil
+	}
 	switch x.Kind {
 	case shim.Assertion:
 		return c.testCondition(x.Expression())

@@ -410,3 +410,38 @@ func ForCounter(n *Node) (name, initial, condition, post, body *Node) {
 	}
 	return ds[0].Name(), ds[0].Initializer(), f.Condition, f.Incrementor, f.Statement
 }
+
+// ArrowStackName recognises explicit lexical inference and genuinely unnamed
+// callback/IIFE arrows. Other binding patterns remain unknown.
+func ArrowStackName(arrow *Node) (string, bool) {
+	if arrow.Kind != ast.KindArrowFunction {
+		return "", false
+	}
+	n := arrow
+	for parent := n.Parent; parent != nil; parent = n.Parent {
+		switch parent.Kind {
+		case ast.KindParenthesizedExpression, ast.KindAsExpression:
+			n = parent
+			continue
+		case ast.KindVariableDeclaration:
+			d := parent.AsVariableDeclaration()
+			if d.Initializer == n && d.Name() != nil && d.Name().Kind == Identifier {
+				return d.Name().Text(), true
+			}
+		case ast.KindCallExpression:
+			call := parent.AsCallExpression()
+			if call.Expression == n {
+				return "", true
+			}
+			if call.Arguments != nil {
+				for _, arg := range call.Arguments.Nodes {
+					if arg == n {
+						return "", true
+					}
+				}
+			}
+		}
+		break
+	}
+	return "", false
+}

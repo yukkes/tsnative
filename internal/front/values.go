@@ -84,6 +84,7 @@ type compiler struct {
 	*source
 	*scope
 	active map[*shim.Node]bool
+	frames []sourceFrame
 	p      ir.Program
 }
 
@@ -141,6 +142,7 @@ func (c *compiler) statement(n *shim.Node) error {
 				if e != nil {
 					return e
 				}
+				err.created = c.traceOwner()
 				c.names[name.Text()] = &cell{exception: &err}
 				return nil
 			}
@@ -208,6 +210,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 	case shim.Arrow:
 		return c.function(x)
 	case shim.TypeOf:
+		if c.stackCaptureMember(x.Expression()) {
+			return c.textValue(x, "function"), nil
+		}
 		v, e := c.expr(x.Expression())
 		if e != nil {
 			return value{}, e
@@ -396,6 +401,12 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
+		if err := c.lexicalError(x.Expression()); err != nil && x.QuestionDotToken() == nil && shim.Named(x.Name(), "stack") {
+			if !err.captured {
+				return value{}, c.fail(c.at(x), "unsupported uncaptured Error.stack")
+			}
+			return c.apply(x, ir.ErrorStack, c.textValue(x, err.name), value{id: err.message}, c.textValue(x, err.stack)), nil
+		}
 		if v, ok := c.prototypeFunction(x); ok {
 			return v, nil
 		}
@@ -567,6 +578,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
+		if c.stackCaptureMember(callee) {
+			return c.captureErrorStack(x)
+		}
 		if method(x, "console", "log") {
 			return c.log(x)
 		}

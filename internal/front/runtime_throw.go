@@ -6,11 +6,14 @@ import (
 )
 
 // This initial representation preserves constructor-time argument evaluation
-// for immutable lexical bindings used only by throw. Nothing here models
-// object properties, stack APIs, catch or arbitrary thrown values.
+// for immutable lexical bindings and confined stack capture; it represents
+// neither a general JavaScript Error object nor catch/throw of arbitrary values.
 type boundError struct {
-	name    string
-	message ir.ValueID
+	name     string
+	message  ir.ValueID
+	created  traceOwner
+	captured bool
+	stack    string
 }
 
 func (c *compiler) errorConstructor(n *shim.Node) (string, []*shim.Node, bool) {
@@ -47,11 +50,9 @@ func (c *compiler) throwStatement(n *shim.Node) error {
 		return c.fail(c.at(n), "unsupported throw through try/finally")
 	}
 	x := shim.Unwrap(n.Expression())
-	if x.Kind == shim.Identifier {
-		if b := c.lookup(x.Text()); b != nil && b.exception != nil {
-			c.raise(n, *b.exception)
-			return nil
-		}
+	if err := c.lexicalError(x); err != nil {
+		c.raise(n, *err)
+		return nil
 	}
 	name, args, ok := c.errorConstructor(x)
 	if !ok {
@@ -66,5 +67,5 @@ func (c *compiler) throwStatement(n *shim.Node) error {
 }
 
 func (c *compiler) raise(n *shim.Node, err boundError) {
-	c.p = append(c.p, ir.Raise{Span: c.span(c.at(n)), Name: err.name, Message: err.message})
+	c.p = append(c.p, ir.Raise{Span: c.span(c.at(n)), Name: err.name, Message: err.message, Stack: err.stack})
 }

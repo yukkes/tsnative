@@ -84,6 +84,13 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 				}
 			}
 		}
+		if directCall(x) && !blocked["Error"] && c.stackCaptureMember(x.Expression()) {
+			args := x.Arguments()
+			if len(args) < 1 || len(args) > 2 || len(args) == 2 && !c.isBranchExpression(args[1]) {
+				return c.fail(c.at(x), "unsupported captureStackTrace arguments")
+			}
+			return nil // checked against the actual Error binding during lowering
+		}
 		if c.runtimeHelper(x) != nil {
 			for _, arg := range x.Arguments() {
 				if !c.isBranchExpression(arg) {
@@ -146,7 +153,7 @@ func (c *compiler) isBranchExpression(n *shim.Node) bool {
 	case shim.Assertion, shim.TypeOf:
 		return c.isBranchExpression(x.Expression())
 	case shim.Property:
-		return x.QuestionDotToken() == nil && shim.Named(x.Name(), "length") && c.knownArrayName(x.Expression())
+		return c.stackCaptureMember(x) || x.QuestionDotToken() == nil && shim.Named(x.Name(), "length") && c.knownArrayName(x.Expression())
 	case shim.Index:
 		return x.QuestionDotToken() == nil && c.knownArrayName(x.Expression()) && c.isBranchExpression(x.AsElementAccessExpression().ArgumentExpression)
 	case shim.Prefix:

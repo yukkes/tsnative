@@ -111,7 +111,7 @@ func (c *compiler) classDeclaration(n *shim.Node) error {
 			fieldValue = c.apply(field, ir.Missing)
 		} else {
 			var e error
-			fieldValue, e = c.expr(init)
+			fieldValue, e = c.staticFieldExpression(n, init)
 			if e != nil {
 				return e
 			}

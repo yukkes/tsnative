@@ -96,6 +96,7 @@ type Raise struct {
 	Span
 	Name    string
 	Message ValueID
+	Stack   string // optional formatted source frames captured at the source call
 }
 
 func (Raise) operation() {}

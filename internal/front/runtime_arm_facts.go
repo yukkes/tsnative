@@ -52,6 +52,9 @@ func collectRuntimeChanges(n *shim.Node, blocked map[string]bool) {
 // lexical scopes never make an unsupported branch disappear.
 func (c *compiler) runtimeTruthWithoutEvaluation(n *shim.Node, blocked map[string]bool) (bool, bool) {
 	x := shim.Unwrap(n)
+	if !blocked["Error"] && c.stackCaptureMember(x) {
+		return true, true
+	}
 	switch x.Kind {
 	case shim.Assertion:
 		return c.runtimeTruthWithoutEvaluation(x.Expression(), blocked)

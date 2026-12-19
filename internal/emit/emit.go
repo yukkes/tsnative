@@ -156,7 +156,11 @@ func Source(p gir.Program) ([]byte, error) {
 				return nil, fmt.Errorf("unknown raise error type at %d", v.Origin)
 			}
 			raises = true
-			fmt.Fprintf(&body, "rt.Raise(%q,v%d)\n", v.Text, v.Operand)
+			if v.Stack == "" {
+				fmt.Fprintf(&body, "rt.Raise(%q,v%d)\n", v.Text, v.Operand)
+			} else {
+				fmt.Fprintf(&body, "rt.RaiseWithStack(%q,v%d,%q)\n", v.Text, v.Operand, v.Stack)
+			}
 		case gir.Slot:
 			if !tagged[v.Operand] || defined[v.ID] {
 				return nil, fmt.Errorf("invalid slot initialization at %d", v.Origin)

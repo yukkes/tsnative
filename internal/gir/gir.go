@@ -35,6 +35,6 @@ type Node struct {
 	Origin              int
 	Kind                Kind
 	ID, Object, Operand uint32
-	Text                string
+	Text, Stack         string
 }
 type Program []Node

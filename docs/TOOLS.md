@@ -98,3 +98,22 @@ without introducing Go's Unicode case folding, so k does not gain a
 match for the Kelvin sign. Reject non-ASCII pattern characters and
 escapes with i, combined/Unicode flags, lookaround and backreferences.
 Match captures and dot semantics are not provided.
+
+
+### Confined synchronous stack capture
+
+For a statically resolved local standard Error inside a named function or
+supported arrow, tsnative supports direct Error.captureStackTrace calls in
+the same proven activation and branch as construction. A static capability
+guard or typeof query reports the operation as present. The optional known
+lexical function trims through its activation; if not present in the trace,
+no frames remain. The target's resulting stack text is observable through
+direct stack access and uncaught throw.
+
+Only synchronous user-source frames and source basenames are emitted, not
+Node loader/native/helper stack frames or original absolute paths. Uncaptured
+stack reads, arbitrary or escaping targets, nested dynamic captures from an
+outer activation, asynchronous or other unknown frames, custom stack
+formatters, and V8 property reflection are outside this support. Missing
+support is diagnosed rather than silently simulated. This does not change
+the default rejection of debugger statements.

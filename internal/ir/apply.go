@@ -4,6 +4,7 @@ package ir
 type Builtin string
 
 const (
+	ErrorStack    Builtin = "ErrorStack"
 	RegexpIndex   Builtin = "RegexpIndex"
 	RegexpTest    Builtin = "RegexpTest"
 	NewRegexp     Builtin = "NewRegexp"
@@ -56,6 +57,7 @@ const (
 )
 
 var arity = map[Builtin]int{
+	ErrorStack:    3,
 	RegexpIndex:   1,
 	RegexpTest:    2,
 	NewRegexp:     2,

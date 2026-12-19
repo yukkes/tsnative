@@ -142,6 +142,8 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 		return value{}, c.fail(c.at(call), "unsupported recursive or oversized call expansion")
 	}
 	old, src := c.scope, c.source
+	frame := c.pushSourceFrame(call, fn)
+	defer frame()
 	oldReturn, oldLoop := c.returnTarget, c.loopDepth
 	c.returnTarget, c.loopDepth = nil, 0
 	defer func() { c.returnTarget, c.loopDepth = oldReturn, oldLoop }()

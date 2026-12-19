@@ -52,7 +52,7 @@ func TestRuntimeErrorValueRejectsUnprovenForms(t *testing.T) {
 		{"finally", "function f(){const e=new Error(\"bad\"); try {throw e;} finally {console.log(\"cleanup\");}} f();"},
 		{"helper default", "function f(x=console.log(\"default\")){const e=new Error(x); throw e;} if(Object.is(1,1)) f();"},
 		{"value escape", "function f(){const e=new Error(\"bad\"); return e;} f();"},
-		{"stack capture", "function f(){const e=new Error(\"bad\"); Error.captureStackTrace(e,f); throw e;}\nif(Object.is(1,1)) f();"},
+		{"conditional stack capture", "function f(){const e=new Error(\"bad\"); if(Object.is(1,1)) Error.captureStackTrace(e,f); throw e;}\nif(Object.is(1,1)) f();"},
 		{"reflection", "function f(){const e=new Error(\"bad\"); console.log(e.stack); throw e;}\nif(Object.is(1,1)) f();"},
 		{"object conversion", "function f(){const e=new Error({toString(){console.log(\"effect\"); return \"error\";}}); throw e;}\nif(Object.is(1,1)) f();"},
 	} {
