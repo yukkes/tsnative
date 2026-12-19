@@ -119,6 +119,14 @@ func (c *compiler) isBranchExpression(n *shim.Node) bool {
 		if len(args) == 2 && c.global("Object") && method(x, "Object", "is") {
 			return c.isBranchExpression(args[0]) && c.isBranchExpression(args[1])
 		}
+		if c.isRuntimePredicate(x) {
+			for _, arg := range args {
+				if !c.isBranchExpression(arg) {
+					return false
+				}
+			}
+			return true
+		}
 	}
 	return false
 }
