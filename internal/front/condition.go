@@ -71,6 +71,12 @@ func (c *compiler) valueOp(v value) ir.Apply {
 }
 
 func (c *compiler) knownType(v value) string {
+	if v.null {
+		return "object"
+	}
+	if v.undefined {
+		return "undefined"
+	}
 	if v.runtimeTag != "" {
 		return v.runtimeTag
 	}
@@ -100,7 +106,7 @@ func (c *compiler) boolean(n *shim.Node, b bool) value {
 }
 
 func (c *compiler) strictTag(v value) string {
-	if c.valueOp(v).Code == ir.NullValue {
+	if v.null {
 		return "null"
 	}
 	return c.knownType(v)

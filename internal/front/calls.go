@@ -139,6 +139,9 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 		return value{}, c.fail(c.at(call), "unsupported recursive or oversized call expansion")
 	}
 	old, src := c.scope, c.source
+	oldReturn, oldLoop := c.returnTarget, c.loopDepth
+	c.returnTarget, c.loopDepth = nil, 0
+	defer func() { c.returnTarget, c.loopDepth = oldReturn, oldLoop }()
 	c.source = fn.src
 	c.active[fn.node] = true
 	defer func() { delete(c.active, fn.node); c.scope, c.source = old, src }()
@@ -205,6 +208,9 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	}
 	if body.Kind != shim.Block {
 		return c.expr(body)
+	}
+	if fn.node.Kind != shim.Constructor && includesLoopReturn(stmts) {
+		return c.runReturnRegion(body, stmts)
 	}
 	completion, e := c.sequence(stmts, nil)
 	if e != nil {

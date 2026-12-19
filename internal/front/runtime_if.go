@@ -71,6 +71,9 @@ func (c *compiler) checkRuntimeArm(n *shim.Node, writes *[]*cell) error {
 		}
 		return c.fail(c.at(n), "unsupported dynamic branch completion")
 	case shim.Return:
+		if c.returnTarget != nil && (n.Expression() == nil || c.isBranchExpression(n.Expression())) {
+			return nil
+		}
 		return c.fail(c.at(n), "unsupported dynamic branch completion")
 	}
 	return c.fail(c.at(n), "unsupported dynamic branch effect")

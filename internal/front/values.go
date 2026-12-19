@@ -53,17 +53,18 @@ type value struct {
 	regexp          bool
 }
 type compiler struct {
-	intrinsics  map[ir.Builtin]value
-	receiver    *value
-	home        *class
-	staticSuper bool
-	loopDepth   int
-	jobs        []job
-	keyAdapter  string
-	modules     map[string]exports
-	pending     map[string][]pendingImport
-	namespaces  map[string]*cell
-	enumSource  map[string]enumSource
+	intrinsics   map[ir.Builtin]value
+	receiver     *value
+	home         *class
+	staticSuper  bool
+	loopDepth    int
+	returnTarget *returnRegion
+	jobs         []job
+	keyAdapter   string
+	modules      map[string]exports
+	pending      map[string][]pendingImport
+	namespaces   map[string]*cell
+	enumSource   map[string]enumSource
 	*source
 	*scope
 	active map[*shim.Node]bool
