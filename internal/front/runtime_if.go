@@ -59,7 +59,7 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 			// Do not let a declaration replace a builtin accepted
 			// by that check with a user-supplied callable.
 			switch name.Text() {
-			case "console", "Number", "Object":
+			case "console", "Number", "Object", "Error", "TypeError", "RangeError":
 			default:
 				return nil
 			}
@@ -86,6 +86,10 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 					return c.fail(c.at(arg), "unsupported dynamic branch effect")
 				}
 			}
+			return nil
+		}
+	case shim.Throw:
+		if _, args, ok := c.errorConstructor(n.Expression()); ok && (len(args) == 0 || c.isBranchExpression(args[0])) {
 			return nil
 		}
 	case shim.Break, shim.Continue:

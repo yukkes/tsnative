@@ -26,6 +26,7 @@ const (
 	Region
 	Leave
 	EndRegion
+	Raise
 )
 
 type Node struct {

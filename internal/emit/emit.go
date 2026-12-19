@@ -39,14 +39,14 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 		branches = branches[:len(branches)-1]
 	}
-	prints := false
+	prints, raises := false, false
 	for i, v := range p {
 		if (v.Kind == gir.Record || v.Kind == gir.Allocate || v.Kind == gir.Literal || v.Kind == gir.Get) && (objects[v.ID] != nil || values[v.ID] != "") {
 			return nil, fmt.Errorf("duplicate v%d", v.ID)
 		}
 		if len(branches) != 0 {
 			switch v.Kind {
-			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion:
+			case gir.If, gir.Else, gir.EndIf, gir.RuntimeCall, gir.Display, gir.Slot, gir.Store, gir.Load, gir.Loop, gir.LoopCheck, gir.LoopPost, gir.EndLoop, gir.Break, gir.Continue, gir.Region, gir.Leave, gir.EndRegion, gir.Raise:
 			default:
 				return nil, fmt.Errorf("only tagged Go nodes permitted inside control blocks at %d", v.Origin)
 			}
@@ -146,6 +146,17 @@ func Source(p gir.Program) ([]byte, error) {
 			}
 			fmt.Fprintf(&body, "break region%d\n}\n", top().label)
 			pop()
+		case gir.Raise:
+			if !tagged[v.Operand] {
+				return nil, fmt.Errorf("unknown raise message at %d", v.Origin)
+			}
+			switch v.Text {
+			case "Error", "TypeError", "RangeError":
+			default:
+				return nil, fmt.Errorf("unknown raise error type at %d", v.Origin)
+			}
+			raises = true
+			fmt.Fprintf(&body, "rt.Raise(%q,v%d)\n", v.Text, v.Operand)
 		case gir.Slot:
 			if !tagged[v.Operand] || defined[v.ID] {
 				return nil, fmt.Errorf("invalid slot initialization at %d", v.Origin)
@@ -254,5 +265,9 @@ func Source(p gir.Program) ([]byte, error) {
 	if len(defined) > 0 || len(objects) > len(records) {
 		header += "import \"github.com/yukkes/tsnative/rt\"\n"
 	}
-	return format.Source([]byte(header + "func main(){\n" + body.String() + "}\n"))
+	prologue := ""
+	if raises {
+		prologue = "defer rt.ExitOnUncaught()\n"
+	}
+	return format.Source([]byte(header + "func main(){\n" + prologue + body.String() + "}\n"))
 }

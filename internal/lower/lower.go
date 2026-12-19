@@ -39,6 +39,8 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 			out[i] = gir.Node{Origin: i, Kind: gir.Else}
 		case ir.EndIf:
 			out[i] = gir.Node{Origin: i, Kind: gir.EndIf}
+		case ir.Raise:
+			out[i] = gir.Node{Origin: i, Kind: gir.Raise, Text: v.Name, Operand: uint32(v.Message)}
 		case ir.Slot:
 			out[i] = gir.Node{Origin: i, Kind: gir.Slot, ID: uint32(v.ID), Operand: uint32(v.Initial)}
 		case ir.Store:

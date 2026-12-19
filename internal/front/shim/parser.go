@@ -230,6 +230,7 @@ const (
 	For      = ast.KindForStatement
 	Yield    = ast.KindYieldExpression
 	Break    = ast.KindBreakStatement
+	Throw    = ast.KindThrowStatement
 	Continue = ast.KindContinueStatement
 )
 

@@ -76,11 +76,14 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 			if t.CatchClause != nil || t.FinallyBlock == nil {
 				return completion{}, c.fail(c.at(stmt), "unsupported catch")
 			}
+			c.tryDepth++
 			pending, e := c.block(t.TryBlock, yield)
 			if e != nil {
+				c.tryDepth--
 				return completion{}, e
 			}
 			done, err = c.block(t.FinallyBlock, yield)
+			c.tryDepth--
 			if done.kind == normal {
 				done = pending
 			}

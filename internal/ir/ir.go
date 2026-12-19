@@ -50,7 +50,7 @@ func (p Program) Validate() error {
 		var id ValueID
 		if len(branches) != 0 {
 			switch op.(type) {
-			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion:
+			case Apply, Output, If, Else, EndIf, Slot, Store, Load, Loop, LoopCheck, LoopPost, EndLoop, Break, Continue, Region, Leave, EndRegion, Raise:
 			default:
 				return fmt.Errorf("operation %d: only tagged operations permitted inside control blocks", i)
 			}
@@ -138,6 +138,11 @@ func (p Program) Validate() error {
 			}
 			branches[len(branches)-1].leave(tagged, slots)
 			branches = branches[:len(branches)-1]
+			continue
+		case Raise:
+			if !IsErrorClass(v.Name) || !tagged[v.Message] {
+				return fmt.Errorf("operation %d: invalid raise", i)
+			}
 			continue
 		case Slot:
 			if !tagged[v.Initial] || defined[v.ID] {

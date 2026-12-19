@@ -89,3 +89,22 @@ type EndRegion struct{ Span }
 func (Region) operation()    {}
 func (Leave) operation()     {}
 func (EndRegion) operation() {}
+
+// Raise terminates with an uncaught JS error. Catch/finally lowering is
+// not implied by the operation.
+type Raise struct {
+	Span
+	Name    string
+	Message ValueID
+}
+
+func (Raise) operation() {}
+
+func IsErrorClass(name string) bool {
+	switch name {
+	case "Error", "TypeError", "RangeError":
+		return true
+	default:
+		return false
+	}
+}

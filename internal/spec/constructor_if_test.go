@@ -60,6 +60,9 @@ func TestConstructorIfBoundaries(t *testing.T) {
 			if got.status != 1 || got.stdout != "" || !strings.Contains(got.stderr, tc.reason) {
 				t.Fatal(got)
 			}
+			if tc.name == "selected unsupported" && !strings.HasPrefix(got.stderr, "input.ts:1:54: ") {
+				t.Fatal("missing source location for rejected throw", got)
+			}
 			if _, err := os.Stat(filepath.Join(dir, "app")); !os.IsNotExist(err) {
 				t.Fatalf("rejected build left an artifact: %v", err)
 			}

@@ -60,6 +60,7 @@ type compiler struct {
 	staticSuper     bool
 	loopDepth       int
 	runtimeArmDepth int
+	tryDepth        int
 	returnTarget    *returnRegion
 	jobs            []job
 	keyAdapter      string
@@ -99,6 +100,8 @@ func (c *compiler) statement(n *shim.Node) error {
 			return c.fail(c.at(n), "unsupported abrupt module completion")
 		}
 		return e
+	case shim.Throw:
+		return c.throwStatement(n)
 	case shim.Enum:
 		return c.enumeration(n)
 	case shim.Class:
