@@ -14,6 +14,9 @@ func namespaceValue(obj value) value {
 
 func (c *compiler) setCell(n *shim.Node, b *cell, v value) {
 	b.current = v
+	if b.moduleLet {
+		c.p = append(c.p, ir.Store{Span: c.span(c.at(n)), Slot: *b.slot, Value: v.id})
+	}
 	if b.owner != nil {
 		obj := *b.owner
 		obj.fields[b.key] = v
@@ -49,7 +52,7 @@ func (c *compiler) runtimeNamespace(n *shim.Node) error {
 	outer, receiver, home := c.scope, c.receiver, c.home
 	defer func() { c.scope, c.receiver, c.home = outer, receiver, home }()
 	c.receiver, c.home = nil, nil
-	if e := c.enterScope(nodes, outer, true); e != nil {
+	if e := c.enterScope(nodes, outer, true, false); e != nil {
 		return e
 	}
 	for _, stmt := range nodes {

@@ -36,7 +36,7 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 	old, env := c.source, c.scope
 	c.source = src
 	defer func() { c.source, c.scope = old, env }()
-	if e := c.enter(nodes, nil); e != nil {
+	if e := c.enterScope(nodes, nil, false, true); e != nil {
 		return nil, e
 	}
 	if c.nodeCJS {
@@ -76,9 +76,13 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 				return nil, e
 			}
 			if list.Star {
-				for key, binding := range deps {
+				for _, key := range slices.Sorted(maps.Keys(deps)) {
+					binding := deps[key]
 					if key == "default" {
 						continue
+					}
+					if binding != nil && binding.moduleLet {
+						return nil, c.fail(c.at(n), "unsupported star re-export of mutable module binding "+key)
 					}
 					if prior, exists := stars[key]; exists && prior != binding {
 						stars[key] = nil
@@ -112,6 +116,9 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 			name = n.Name()
 		case shim.Variable:
 			name, _ = shim.Const(n)
+			if name == nil {
+				name = shim.ModuleLet(n)
+			}
 		}
 		if name != nil && shim.Exported(n) {
 			binding := c.names[name.Text()]
@@ -122,7 +129,7 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 			// Later statements in this very module can call an imported
 			// closure that reads this export before module completion.
 			for _, link := range c.pending[id] {
-				if link.name.Remote == name.Text() {
+				if link.name.Remote == name.Text() && !binding.moduleLet {
 					link.scope.names[link.name.Local] = result[name.Text()]
 				}
 			}
@@ -130,7 +137,7 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 	}
 	for _, name := range local {
 		b := c.names[name.Remote]
-		if b == nil || b.mutable || result[name.Local] != nil {
+		if b == nil || b.mutable && !b.moduleLet || result[name.Local] != nil {
 			return nil, c.fail(0, "unsupported local export "+name.Remote)
 		}
 		result[name.Local] = b
@@ -144,11 +151,18 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 		if link.name.Namespace {
 			// Materialize once all star exports have been resolved.
 			c.source = link.src
-			link.scope.names[link.name.Local] = c.namespace(link.node, id, result)
+			namespace, e := c.namespace(link.node, id, result)
+			if e != nil {
+				return nil, e
+			}
+			link.scope.names[link.name.Local] = namespace
 			c.source = src
 			continue
 		}
 		b := result[link.name.Remote]
+		if b != nil && b.moduleLet {
+			return nil, link.src.fail(shim.Start(link.src.text, link.node), "unsupported cyclic mutable module binding "+link.name.Remote)
+		}
 		if b == nil || b.mutable {
 			return nil, link.src.fail(shim.Start(link.src.text, link.node), "missing or ambiguous cycle export "+link.name.Remote)
 		}
@@ -189,15 +203,21 @@ func (c *compiler) dependency(n *shim.Node, path string) (string, exports, error
 
 // Only immutable exports are admitted. Materialize a single namespace
 // object per resolved file with a deterministic field order.
-func (c *compiler) namespace(n *shim.Node, id string, deps exports) *cell {
+func (c *compiler) namespace(n *shim.Node, id string, deps exports) (*cell, error) {
+	keys := slices.Sorted(maps.Keys(deps))
+	for _, key := range keys {
+		if b := deps[key]; b != nil && b.moduleLet {
+			return nil, c.fail(c.at(n), "unsupported module namespace with mutable export "+key)
+		}
+	}
 	if cached := c.namespaces[id]; cached != nil {
-		return cached
+		return cached, nil
 	}
 	obj := c.apply(n, ir.Plain)
 	obj.namespace = true
 	obj.fields = map[string]value{}
 	obj.identity = new(int)
-	for _, key := range slices.Sorted(maps.Keys(deps)) {
+	for _, key := range keys {
 		b := deps[key]
 		if b == nil {
 			continue
@@ -206,7 +226,7 @@ func (c *compiler) namespace(n *shim.Node, id string, deps exports) *cell {
 		c.apply(n, ir.Write, obj, c.textValue(n, key), b.current)
 	}
 	c.namespaces[id] = &cell{current: obj}
-	return c.namespaces[id]
+	return c.namespaces[id], nil
 }
 
 func (c *compiler) link(n *shim.Node) error {
@@ -246,6 +266,10 @@ func (c *compiler) link(n *shim.Node) error {
 		if _, exists := c.names[name.Local]; exists {
 			return c.fail(c.at(n), "duplicate binding "+name.Local)
 		}
+		if c.importNames == nil {
+			c.importNames = map[string]bool{}
+		}
+		c.importNames[name.Local] = true
 		if deps == nil {
 			c.names[name.Local] = nil
 			if c.pending == nil {
@@ -256,7 +280,11 @@ func (c *compiler) link(n *shim.Node) error {
 		}
 		b := deps[name.Remote]
 		if name.Namespace {
-			b = c.namespace(n, id, deps)
+			var e error
+			b, e = c.namespace(n, id, deps)
+			if e != nil {
+				return e
+			}
 		}
 		if b == nil {
 			return c.fail(c.at(n), "missing or ambiguous export "+name.Remote+" from "+path)

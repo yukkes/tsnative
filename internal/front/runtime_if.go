@@ -78,7 +78,7 @@ func (c *compiler) checkRuntimeArmWithFacts(n *shim.Node, writes *[]*cell, block
 			a := x.AsBinaryExpression()
 			lhs := shim.Unwrap(a.Left)
 			if a.OperatorToken.Kind == shim.Equals && lhs.Kind == shim.Identifier && c.isBranchExpression(a.Right) {
-				if b := c.lookup(lhs.Text()); b != nil && b.mutable && b.owner == nil && c.scalarSlotTag(b) != "" {
+				if b := c.lookup(lhs.Text()); b != nil && b.mutable && !b.moduleLet && b.owner == nil && c.scalarSlotTag(b) != "" {
 					*writes = append(*writes, b)
 					return nil
 				}

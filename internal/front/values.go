@@ -79,11 +79,12 @@ type value struct {
 	id              ir.ValueID
 	fields          map[string]value
 	array, isString bool
-	isMap           bool
-	runtimeTag      string
-	scalar          bool
-	regexp          bool
-	nodeHost        nodeHostValue
+
+	isMap      bool
+	runtimeTag string
+	scalar     bool
+	regexp     bool
+	nodeHost   nodeHostValue
 }
 type compiler struct {
 	intrinsics        map[ir.Builtin]value
@@ -167,6 +168,12 @@ func (c *compiler) statement(n *shim.Node) error {
 			return c.bindConstObject(n, bindings, init)
 		}
 		name, init, mutable := shim.Local(n, c.scope.namespace)
+		moduleLet := false
+		if name == nil && c.scope.module {
+			name = shim.ModuleLet(n)
+			moduleLet = name != nil
+			mutable = moduleLet
+		}
 		if name == nil {
 			return c.fail(c.at(n), "unsupported declaration")
 		}
@@ -194,7 +201,11 @@ func (c *compiler) statement(n *shim.Node) error {
 		if e != nil {
 			return e
 		}
-		c.names[name.Text()] = &cell{current: v, mutable: mutable}
+		b := &cell{current: v, mutable: mutable, moduleLet: moduleLet}
+		if moduleLet {
+			c.promoteSlot(n, b)
+		}
+		c.names[name.Text()] = b
 		return nil
 	case shim.Statement:
 		x := shim.Unwrap(n.Expression())
@@ -512,9 +523,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if op == shim.Equals {
 			left := shim.Unwrap(b.Left)
 			if left.Kind == shim.Identifier {
-				target := c.lookup(left.Text())
-				if target == nil || !target.mutable {
-					return value{}, c.fail(c.at(left), "expected mutable binding")
+				target, e := c.writableCell(left)
+				if e != nil {
+					return value{}, e
 				}
 				v, e := c.expr(b.Right)
 				if e != nil {

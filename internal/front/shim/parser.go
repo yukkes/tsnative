@@ -152,6 +152,25 @@ const (
 	Shorthand = ast.KindShorthandPropertyAssignment
 )
 
+// ModuleLet identifies the confined runtime export: one lexical let,
+// no initializer, with an optional type annotation. Scope admission
+// belongs to the frontend, not this parser helper.
+func ModuleLet(n *Node) *Node {
+	if n.Kind != Variable || !Exported(n) {
+		return nil
+	}
+	l := n.AsVariableStatement().DeclarationList
+	decls := l.AsVariableDeclarationList().Declarations.Nodes
+	if l.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsLet || len(decls) != 1 {
+		return nil
+	}
+	d := decls[0].AsVariableDeclaration()
+	if d.Name().Kind == Identifier && d.Initializer == nil {
+		return d.Name()
+	}
+	return nil
+}
+
 func Local(n *Node, namespace bool) (name, init *Node, mutable bool) {
 	l := n.AsVariableStatement().DeclarationList
 	if l.Flags&ast.NodeFlagsBlockScoped == ast.NodeFlagsLet && (n.Modifiers() == nil || namespace && Exported(n)) && len(l.AsVariableDeclarationList().Declarations.Nodes) == 1 {

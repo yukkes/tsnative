@@ -14,15 +14,18 @@ type cell struct {
 	caught    *ir.ValueID
 	current   value
 	mutable   bool
+	moduleLet bool
 	owner     *value
 	slot      *ir.ValueID
 	slotTag   string
 	key       string
 }
 type scope struct {
-	parent    *scope
-	names     map[string]*cell
-	namespace bool
+	parent      *scope
+	names       map[string]*cell
+	importNames map[string]bool
+	namespace   bool
+	module      bool
 }
 
 func (s *scope) lookup(name string) *cell {
@@ -33,12 +36,36 @@ func (s *scope) lookup(name string) *cell {
 	}
 	return nil
 }
-func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
-	return c.enterScope(nodes, parent, false)
+
+// Read and write authority are separate: lexical imports read the
+// original cell, and only its owner (not the alias) can update it.
+func (c *compiler) writableCell(target *shim.Node) (*cell, error) {
+	name := target.Text()
+	for s := c.scope; s != nil; s = s.parent {
+		b, found := s.names[name]
+		if !found {
+			continue
+		}
+		if s.importNames[name] {
+			return nil, c.fail(c.at(target), "cannot assign to read-only import "+name)
+		}
+		if b == nil || !b.mutable {
+			break
+		}
+		if b.moduleLet && (c.runtimeArmDepth != 0 || c.loopDepth != 0 || c.tryDepth != 0 || c.catchDepth != 0 || c.returnTarget != nil) {
+			return nil, c.fail(c.at(target), "unsupported dynamic write to module export "+name)
+		}
+		return b, nil
+	}
+	return nil, c.fail(c.at(target), "expected mutable binding")
 }
 
-func (c *compiler) enterScope(nodes []*shim.Node, parent *scope, namespace bool) error {
-	c.scope = &scope{parent: parent, names: map[string]*cell{}, namespace: namespace}
+func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
+	return c.enterScope(nodes, parent, false, false)
+}
+
+func (c *compiler) enterScope(nodes []*shim.Node, parent *scope, namespace, module bool) error {
+	c.scope = &scope{parent: parent, names: map[string]*cell{}, namespace: namespace, module: module}
 	functions, augmented := map[string]bool{}, map[string]bool{}
 	for _, n := range nodes {
 		if shim.Ambient(n) {
@@ -63,7 +90,12 @@ func (c *compiler) enterScope(nodes []*shim.Node, parent *scope, namespace bool)
 				}
 				continue
 			}
-			name, _, _ = shim.Local(n, namespace)
+			if module {
+				name = shim.ModuleLet(n)
+			}
+			if name == nil {
+				name, _, _ = shim.Local(n, namespace)
+			}
 		default:
 			continue
 		}
@@ -269,14 +301,14 @@ func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error)
 	var store func(value)
 	switch target.Kind {
 	case shim.Identifier:
-		b := c.lookup(target.Text())
-		if b == nil || !b.mutable {
-			return value{}, c.fail(c.at(target), "expected mutable binding")
+		b, e := c.writableCell(target)
+		if e != nil {
+			return value{}, e
 		}
-		if b.slot != nil {
+		if b.slot != nil && !b.moduleLet {
 			return value{}, c.fail(c.at(target), "unsupported increment of a dynamic binding")
 		}
-		current = b.current
+		current = c.readCell(target, b)
 		store = func(v value) { c.setCell(target, b, v) }
 	case shim.Property:
 		if target.QuestionDotToken() != nil || target.Name().Kind != shim.Identifier {

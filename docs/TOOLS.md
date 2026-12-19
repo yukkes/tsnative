@@ -209,3 +209,14 @@ omitted or undefined; marks are preserved. Named nodeTiming milestones
 are not modelled as measure endpoints and cannot be user mark names.
 General runtime-determined endpoints, numeric/option forms, observers
 and exception constructor/code reflection are not part of this profile.
+
+A module can declare a single-identifier, uninitialized export with
+`export let name: Type;`. The annotation is erased, but the binding is
+initialized to undefined only at the declaration. Sequential writes by
+its defining module are visible to named imports and named re-exports,
+including an alias imported then re-exported. The read-only import
+binding itself cannot be assigned or incremented; rebinding a local copy of an imported
+value does not change the original binding. This
+subset rejects mutable star re-exports, ESM namespace objects containing
+these bindings, guarded cyclic reads and runtime-dependent writes. It
+does not change writable members of a TypeScript namespace.
