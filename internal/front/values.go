@@ -324,6 +324,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			}
 			return value{}, c.fail(c.at(x), "early read in module cycle: "+x.Text())
 		}
+		if c.nodeCJS && shim.Named(x, "performance") && c.global("performance") {
+			return c.nodeAmbientPerformance(x), nil
+		}
 		return value{}, c.fail(c.at(x), "unknown name "+x.Text())
 	case shim.Postfix:
 		u := x.AsPostfixUnaryExpression()
@@ -450,6 +453,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
+		if c.nodeAmbientPerformanceMember(x) {
+			return c.nodeAmbientPerformance(x), nil
+		}
 		if c.caughtProperty(x) {
 			id := ir.ValueID(len(c.p))
 			c.p = append(c.p, ir.CaughtField{Span: c.span(c.at(x)), ID: id, Caught: *c.caughtBinding(x.Expression()), Name: x.Name().Text()})

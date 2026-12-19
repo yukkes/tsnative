@@ -175,3 +175,10 @@ This admits primitive fields and the existing immutable Node performance
 reference only. Stored records and later aliases keep normal mutation
 semantics. Mixed records with undefined, different shapes, arbitrary
 aliased input records, computed keys, getters and spreads are rejected.
+
+The stock Node CJS profile recognizes direct unshadowed reads of
+`performance` and `globalThis.performance` as the same native performance
+reference exposed by perf_hooks. TypeScript ambient declarations alone
+do not enable the profile. Lexical scope and TDZ still govern resolution.
+Arbitrary globalThis use, overrides, deletion, custom getters and distinct
+host realms are not provided by this profile.
