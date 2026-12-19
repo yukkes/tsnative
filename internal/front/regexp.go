@@ -10,6 +10,10 @@ import (
 	"unicode/utf8"
 )
 
+// ECMA-262 WhiteSpace plus LineTerminator, not RE2's ASCII shorthand
+// or Unicode White_Space. All members are single UTF-16 code units.
+const jsRegexpSpace = `\x{0009}-\x{000d}\x{0020}\x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+
 // Translate a conservative subset of non-Unicode JavaScript patterns.
 // Captures are not observed by .test. Anchors require a zero search origin.
 func pattern(raw, flags string) (string, bool) {
@@ -29,6 +33,20 @@ func pattern(raw, flags string) (string, bool) {
 				return "", false
 			}
 			ch = raw[i]
+			if ch == 's' {
+				if inClass {
+					// Non-Unicode JS has legacy class-escape range
+					// endpoint rules. Do not accidentally turn one into
+					// an RE2 range by inlining its code point set.
+					if i >= 2 && raw[i-2] == '-' || i+1 < len(raw) && raw[i+1] == '-' {
+						return "", false
+					}
+					target.WriteString(jsRegexpSpace)
+				} else {
+					target.WriteString("[" + jsRegexpSpace + "]")
+				}
+				continue
+			}
 			if ch == 'u' {
 				if i+5 > len(raw) {
 					return "", false
