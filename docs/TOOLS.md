@@ -142,7 +142,7 @@ the same performance identity, `timeOrigin` and the direct zero-argument
 elapsed monotonic milliseconds. The command does not load a file or an
 npm package; unsupported spellings, escaped require, dynamic arguments,
 other modules, detached methods, full reflection and timeline operations
-beyond the separately described mark subset are diagnosed rather than simulated. This is not a Node module resolver.
+beyond the separately described mark and measure subset are diagnosed rather than simulated. This is not a Node module resolver.
 
 A confined synchronous try/catch may catch built-in Errors produced by
 supported direct throws. A simple optional binding can read its name and
@@ -191,6 +191,21 @@ The returned reference has the inherited `name`, `entryType`,
 `startTime`, `duration`, and `detail` fields, none of which are own
 properties. The compiler supports reading those fields, reference equality,
 `Object.keys`, and string-key `Object.hasOwn` on a mark entry. It does
-not model attached observers, timeline queries, options or coercion,
-detached calls, arbitrary inspection or mutation of entries, measures,
-or additional realms.
+not model observers, timeline queries, options, coercion, detached calls,
+arbitrary inspection or mutation of entries, or additional realms. The
+supported measure subset is described below.
+
+The stock CJS timing subset also provides direct
+`performance.measure(name, start?, end?)` with a proven string name.
+Endpoints must be omitted, known undefined, or validated constant
+user-mark names; the latest matching mark wins, and end resolution
+precedes start resolution. With no end it samples the same monotonic
+clock; with no start it uses zero. A missing user mark stops execution
+with the JavaScript exception's name and message, and never publishes a
+measure. Negative durations are retained. A measure entry uses the same
+inherited fields and identity rules as a mark entry. Direct
+`clearMeasures` clears just matching measures, or all measures when
+omitted or undefined; marks are preserved. Named nodeTiming milestones
+are not modelled as measure endpoints and cannot be user mark names.
+General runtime-determined endpoints, numeric/option forms, observers
+and exception constructor/code reflection are not part of this profile.

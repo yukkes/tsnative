@@ -15,7 +15,14 @@ const (
 	nodePerfMarkFunction
 	nodePerfClearMarksFunction
 	nodePerfMarkEntry
+	nodePerfMeasureFunction
+	nodePerfClearMeasuresFunction
+	nodePerfMeasureEntry
 )
+
+func (v nodeHostValue) perfEntry() bool {
+	return v == nodePerfMarkEntry || v == nodePerfMeasureEntry
+}
 
 func nodeRequireLiteral(call *shim.Node) (string, bool) {
 	args := call.Arguments()
@@ -83,14 +90,22 @@ func (c *compiler) nodePerfMember(n *shim.Node, o value) (value, error) {
 			v := c.apply(n, ir.NodePerfClearMarksFunction, o)
 			v.nodeHost, v.runtimeTag = nodePerfClearMarksFunction, "function"
 			return v, nil
-		case o.nodeHost == nodePerfMarkEntry:
+		case o.nodeHost == nodePerfObject && key == "measure":
+			v := c.apply(n, ir.NodePerfMeasureFunction, o)
+			v.nodeHost, v.runtimeTag = nodePerfMeasureFunction, "function"
+			return v, nil
+		case o.nodeHost == nodePerfObject && key == "clearMeasures":
+			v := c.apply(n, ir.NodePerfClearMeasuresFunction, o)
+			v.nodeHost, v.runtimeTag = nodePerfClearMeasuresFunction, "function"
+			return v, nil
+		case o.nodeHost.perfEntry():
 			switch key {
 			case "name", "entryType":
-				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "string"), nil
+				return scalarValue(c.apply(n, ir.NodePerfEntryField, o, c.textValue(n.Name(), key)).id, "string"), nil
 			case "startTime", "duration":
-				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "number"), nil
+				return scalarValue(c.apply(n, ir.NodePerfEntryField, o, c.textValue(n.Name(), key)).id, "number"), nil
 			case "detail":
-				return scalarValue(c.apply(n, ir.NodePerfMarkField, o, c.textValue(n.Name(), key)).id, "null"), nil
+				return scalarValue(c.apply(n, ir.NodePerfEntryField, o, c.textValue(n.Name(), key)).id, "null"), nil
 			}
 		}
 	}
@@ -119,7 +134,14 @@ func (c *compiler) nodePerfCall(call, p *shim.Node, receiver value) (value, erro
 			v := c.apply(call, ir.NodePerfMark, receiver, name)
 			v.nodeHost, v.runtimeTag = nodePerfMarkEntry, "object"
 			return v, nil
-		case "clearMarks":
+		case "measure":
+			return c.nodePerfMeasureCall(call, p, receiver)
+		case "clearMarks", "clearMeasures":
+			clearName := p.Name().Text()
+			op := ir.NodePerfClearMarks
+			if clearName == "clearMeasures" {
+				op = ir.NodePerfClearMeasures
+			}
 			var name value
 			switch len(args) {
 			case 0:
@@ -131,12 +153,12 @@ func (c *compiler) nodePerfCall(call, p *shim.Node, receiver value) (value, erro
 					return value{}, err
 				}
 				if !name.isString && !name.undefined {
-					return value{}, c.fail(c.at(args[0]), "Node performance.clearMarks expects a proven string name or undefined")
+					return value{}, c.fail(c.at(args[0]), "Node performance."+clearName+" expects a proven string name or undefined")
 				}
 			default:
-				return value{}, c.fail(c.at(p.Name()), "Node performance.clearMarks expects at most one name")
+				return value{}, c.fail(c.at(p.Name()), "Node performance."+clearName+" expects at most one name")
 			}
-			return scalarValue(c.apply(call, ir.NodePerfClearMarks, receiver, name).id, "undefined"), nil
+			return scalarValue(c.apply(call, op, receiver, name).id, "undefined"), nil
 		}
 	}
 	return value{}, c.fail(c.at(p.Name()), "unsupported Node perf_hooks call "+p.Name().Text())

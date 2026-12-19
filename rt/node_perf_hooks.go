@@ -6,14 +6,17 @@ import (
 )
 
 var nodePerf struct {
-	once             sync.Once
-	start            time.Time
-	module           Value
-	perf             Value
-	nowMethod        Value
-	markMethod       Value
-	clearMarksMethod Value
-	marks            []Value
+	once                sync.Once
+	start               time.Time
+	module              Value
+	perf                Value
+	nowMethod           Value
+	markMethod          Value
+	clearMarksMethod    Value
+	marks               []Value
+	measureMethod       Value
+	clearMeasuresMethod Value
+	measures            []Value
 }
 
 // StartNodePerformance anchors timeOrigin and now in the generated command,
@@ -26,6 +29,8 @@ func StartNodePerformance() {
 		nodePerf.nowMethod = FunctionToken()
 		nodePerf.markMethod = FunctionToken()
 		nodePerf.clearMarksMethod = FunctionToken()
+		nodePerf.measureMethod = FunctionToken()
+		nodePerf.clearMeasuresMethod = FunctionToken()
 		Write(nodePerf.module, String("performance"), nodePerf.perf)
 	})
 }
@@ -82,41 +87,53 @@ func NodePerfMark(perf, name Value) Value {
 }
 
 func NodePerfClearMarks(_ Value, name Value) Value {
+	if name.kind == StringKind {
+		validateNodeMarkName(name.text)
+	}
+	nodePerf.marks = clearNodePerfEntries(nodePerf.marks, name)
+	return Undefined
+}
+
+func clearNodePerfEntries(entries []Value, name Value) []Value {
 	switch name.kind {
 	case UndefinedKind:
-		nodePerf.marks = nil
+		return nil
 	case StringKind:
-		validateNodeMarkName(name.text)
-		out := nodePerf.marks[:0]
-		for _, entry := range nodePerf.marks {
+		out := entries[:0]
+		for _, entry := range entries {
 			if entry.text != name.text {
 				out = append(out, entry)
 			}
 		}
-		clear(nodePerf.marks[len(out):])
-		nodePerf.marks = out
+		clear(entries[len(out):])
+		return out
 	default:
-		panic("invalid lowered performance.clearMarks name")
+		panic("invalid lowered performance timeline clear name")
 	}
-	return Undefined
 }
 
-func NodePerfMarkField(entry, key Value) Value {
-	if entry.kind != PerformanceMarkKind {
-		panic("invalid lowered PerformanceMark receiver")
+func NodePerfEntryField(entry, key Value) Value {
+	if entry.kind != PerformanceMarkKind && entry.kind != PerformanceMeasureKind {
+		panic("invalid lowered PerformanceEntry receiver")
 	}
 	switch key.text {
 	case "name":
 		return String(entry.text)
 	case "entryType":
+		if entry.kind == PerformanceMeasureKind {
+			return String("measure")
+		}
 		return String("mark")
 	case "startTime":
 		return Number(entry.number)
 	case "duration":
+		if entry.kind == PerformanceMeasureKind {
+			return entry.object.slots[0]
+		}
 		return Number(0)
 	case "detail":
 		return Null
 	default:
-		panic("invalid lowered PerformanceMark field")
+		panic("invalid lowered PerformanceEntry field")
 	}
 }

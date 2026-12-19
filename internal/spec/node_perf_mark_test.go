@@ -85,8 +85,8 @@ func TestNodePerformanceMarkBoundaries(t *testing.T) {
 		{"unknown member", "console.log(perf.mark('x').toJSON);", "unsupported Node perf_hooks field toJSON"},
 		{"entry write", "const mark=perf.mark('x'); mark.name='y';", "unsupported expression"},
 		{"observer", "perf.getEntriesByType('mark');", "unsupported Node perf_hooks call getEntriesByType"},
-		{"measure", "perf.measure('x');", "unsupported Node perf_hooks call measure"},
-		{"measure clear", "perf.clearMeasures('x');", "unsupported Node perf_hooks call clearMeasures"},
+		{"measure options", "perf.measure('x',{start:0});", "expects a proven user mark name or undefined"},
+		{"measure clear coercion", "perf.clearMeasures(null);", "expects a proven string name or undefined"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

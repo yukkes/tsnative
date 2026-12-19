@@ -21,7 +21,7 @@ func TestNodePerformanceMarkTimeline(t *testing.T) {
 		t.Fatalf("unexpected timeline %v", marks)
 	}
 	for k, want := range map[string]Value{"name": String("dup"), "entryType": String("mark"), "startTime": Number(a.Number()), "duration": Number(0), "detail": Null} {
-		if got := NodePerfMarkField(a, String(k)); got != want || HasOwn(a, String(k)) != FalseValue() {
+		if got := NodePerfEntryField(a, String(k)); got != want || HasOwn(a, String(k)) != FalseValue() {
 			t.Fatalf("bad inherited field %q: %#v != %#v or own", k, got, want)
 		}
 	}
@@ -39,7 +39,7 @@ func TestNodePerformanceMarkTimeline(t *testing.T) {
 	if m := nodePerf.marks; len(m) != 1 || m[0] != keep {
 		t.Fatalf("a string name must not clear the whole timeline: %v", m)
 	}
-	if NodePerfClearMarks(perf, Undefined) != Undefined || len(nodePerf.marks) != 0 || NodePerfMarkField(a, String("name")) != String("dup") {
+	if NodePerfClearMarks(perf, Undefined) != Undefined || len(nodePerf.marks) != 0 || NodePerfEntryField(a, String("name")) != String("dup") {
 		t.Fatal("clear all changed result or previously returned mark")
 	}
 }

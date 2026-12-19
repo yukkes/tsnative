@@ -12,6 +12,7 @@ const (
 	ArrayKind
 	FunctionKind
 	PerformanceMarkKind
+	PerformanceMeasureKind
 )
 
 type Value struct {

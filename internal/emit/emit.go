@@ -268,7 +268,7 @@ func Source(p gir.Program) ([]byte, error) {
 			switch v.Callee {
 			case "NodePerfModule":
 				nodePerf = true
-			case "NodePerfMark", "NodePerfClearMarks":
+			case "NodePerfMark", "NodePerfClearMarks", "NodePerfMeasure":
 				raises = true
 			}
 			if v.Callee == "String" {
