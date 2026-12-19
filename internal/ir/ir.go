@@ -42,12 +42,62 @@ func (NewObject) operation() {}
 func (Set) operation()       {}
 func (Get) operation()       {}
 func (p Program) Validate() error {
-	tagged := map[ValueID]bool{}
+	tagged, slots, defined := map[ValueID]bool{}, map[ValueID]bool{}, map[ValueID]bool{}
+	var branches []branchScope
 	strings := map[ValueID]bool{}
 	objects := map[ValueID]map[string]bool{}
 	for i, op := range p {
 		var id ValueID
+		if len(branches) != 0 {
+			switch op.(type) {
+			case Apply, Output, If, Else, EndIf, Slot, Store, Load:
+			default:
+				return fmt.Errorf("operation %d: only tagged operations permitted inside control blocks", i)
+			}
+		}
 		switch v := op.(type) {
+		case If:
+			if !tagged[v.Condition] {
+				return fmt.Errorf("operation %d: undefined condition v%d", i, v.Condition)
+			}
+			branches = append(branches, branchScope{})
+			continue
+		case Else:
+			if len(branches) == 0 || branches[len(branches)-1].hasElse {
+				return fmt.Errorf("operation %d: unmatched else", i)
+			}
+			scope := &branches[len(branches)-1]
+			scope.leave(tagged, slots)
+			scope.hasElse = true
+			continue
+		case EndIf:
+			if len(branches) == 0 {
+				return fmt.Errorf("operation %d: unmatched endif", i)
+			}
+			scope := &branches[len(branches)-1]
+			scope.leave(tagged, slots)
+			branches = branches[:len(branches)-1]
+			continue
+		case Slot:
+			if !tagged[v.Initial] || defined[v.ID] {
+				return fmt.Errorf("operation %d: invalid slot initialization", i)
+			}
+			slots[v.ID], defined[v.ID] = true, true
+			if len(branches) > 0 {
+				frame := &branches[len(branches)-1]
+				frame.slots = append(frame.slots, v.ID)
+			}
+			continue
+		case Store:
+			if !slots[v.Slot] || !tagged[v.Value] {
+				return fmt.Errorf("operation %d: invalid slot store", i)
+			}
+			continue
+		case Load:
+			if !slots[v.Slot] {
+				return fmt.Errorf("operation %d: invalid slot load", i)
+			}
+			id = v.ID
 		case Apply:
 			count, ok := arity[v.Code]
 			if !ok || count != len(v.Args) || v.Code != Text && v.Literal != "" {
@@ -89,16 +139,25 @@ func (p Program) Validate() error {
 		default:
 			return fmt.Errorf("operation %d: unknown operation", i)
 		}
-		if tagged[id] || strings[id] || objects[id] != nil {
+		if defined[id] {
 			return fmt.Errorf("operation %d: duplicate v%d", i, id)
 		}
-		if _, ok := op.(Apply); ok {
+		defined[id] = true
+		switch op.(type) {
+		case Apply, Load:
 			tagged[id] = true
-		} else if _, ok := op.(NewObject); ok {
+			if len(branches) != 0 {
+				scope := &branches[len(branches)-1]
+				scope.locals = append(scope.locals, id)
+			}
+		case NewObject:
 			objects[id] = map[string]bool{}
-		} else {
+		default:
 			strings[id] = true
 		}
+	}
+	if len(branches) != 0 {
+		return fmt.Errorf("unterminated if block")
 	}
 	return nil
 }

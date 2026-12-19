@@ -6,12 +6,16 @@ import (
 )
 
 type class struct {
-	src          *source
-	env          *scope
-	fields       []*shim.Node
-	initializing bool
-	base         *class
-	methods      map[string]value
+	src           *source
+	env           *scope
+	fields        []*shim.Node
+	initializing  bool
+	base          *class
+	methods       map[string]value
+	statics       map[string]value
+	staticMethods map[string]value
+	staticID      ir.ValueID
+	constructor   *closure
 }
 
 func (c *compiler) classDeclaration(n *shim.Node) error {
@@ -19,7 +23,7 @@ func (c *compiler) classDeclaration(n *shim.Node) error {
 	if !ok || n.Modifiers() != nil && !shim.Exported(n) {
 		return c.fail(c.at(n), "unsupported class heritage or modifiers")
 	}
-	t := &class{src: c.source, env: c.scope, methods: map[string]value{}}
+	t := &class{src: c.source, env: c.scope, methods: map[string]value{}, statics: map[string]value{}, staticMethods: map[string]value{}}
 	if base != nil {
 		b := c.lookup(base.Text())
 		if b == nil || b.current.class == nil {
@@ -27,9 +31,46 @@ func (c *compiler) classDeclaration(n *shim.Node) error {
 		}
 		t.base = b.current.class
 	}
+	var staticFields []*shim.Node
+	var overload *shim.Node
 	for _, member := range n.AsClassDeclaration().Members.Nodes {
-		if member.Kind == shim.ClassField && member.Modifiers() == nil && member.Name().Kind == shim.Identifier {
-			t.fields = append(t.fields, member)
+		if shim.DeclaredField(member) {
+			continue
+		}
+		if member.Kind == shim.ClassField && member.Name().Kind == shim.Identifier {
+			static, ok := shim.ClassFieldModifiers(member)
+			if !ok || static && member.Name().Text() == "prototype" {
+				return c.fail(c.at(member), "unsupported class field modifiers or name")
+			}
+			if static {
+				staticFields = append(staticFields, member)
+			} else {
+				t.fields = append(t.fields, member)
+			}
+			continue
+		}
+		if member.Kind == shim.Constructor {
+			if member.Body() == nil {
+				overload = member
+				continue
+			}
+			if t.base != nil {
+				return c.fail(c.at(member), "unsupported derived constructor")
+			}
+			if t.constructor != nil {
+				return c.fail(c.at(member), "duplicate constructor implementation")
+			}
+			for _, param := range member.Parameters() {
+				if param.Modifiers() != nil {
+					return c.fail(c.at(param), "unsupported constructor parameter property")
+				}
+			}
+			v, e := c.function(member)
+			if e != nil {
+				return e
+			}
+			v.fn.home = t
+			t.constructor = v.fn
 			continue
 		}
 		if member.Kind != shim.Method || member.Name().Kind != shim.Identifier {
@@ -40,16 +81,92 @@ func (c *compiler) classDeclaration(n *shim.Node) error {
 			return e
 		}
 		v.fn.home = t
-		t.methods[member.Name().Text()] = v
+		key := member.Name().Text()
+		if shim.StaticMethod(member) {
+			if key == "prototype" {
+				return c.fail(c.at(member), "unsupported static method name")
+			}
+			v.fn.staticHome = true
+			t.staticMethods[key] = v
+		} else {
+			t.methods[key] = v
+		}
+	}
+	if overload != nil && t.constructor == nil {
+		return c.fail(c.at(overload), "constructor overload has no implementation")
 	}
 	v := c.apply(n, ir.FunctionToken)
 	v.class = t
+	t.staticID = v.id
+	// Bind the class before running its static initializers. The FunctionToken
+	// keeps the class identity separate from every constructed instance.
 	c.names[n.Name().Text()] = &cell{current: v}
+	oldReceiver, oldHome, oldStatic := c.receiver, c.home, c.staticSuper
+	defer func() { c.receiver, c.home, c.staticSuper = oldReceiver, oldHome, oldStatic }()
+	c.receiver, c.home, c.staticSuper = &v, t, true
+	for _, field := range staticFields {
+		key := field.Name().Text()
+		var fieldValue value
+		if init := field.AsPropertyDeclaration().Initializer; init == nil {
+			fieldValue = c.apply(field, ir.Missing)
+		} else {
+			var e error
+			fieldValue, e = c.expr(init)
+			if e != nil {
+				return e
+			}
+		}
+		c.apply(field, ir.Write, v, c.textValue(field, key), fieldValue)
+		t.statics[key] = fieldValue
+	}
 	return nil
+}
+
+func (c *compiler) construct(n *shim.Node, t *class) (value, error) {
+	// A derived constructor must insert super's initialization before its
+	// own fields. Until that path is modeled, reject it instead of silently
+	// evaluating the base fields without calling the base constructor.
+	for base := t.base; base != nil; base = base.base {
+		if base.constructor != nil {
+			return value{}, c.fail(c.at(n), "unsupported inherited constructor")
+		}
+	}
+	if t.constructor == nil && len(n.Arguments()) != 0 {
+		return value{}, c.fail(c.at(n), "unsupported arguments to an implicit constructor")
+	}
+	args, e := c.arguments(n)
+	if e != nil {
+		return value{}, e
+	}
+	obj := c.apply(n, ir.Plain)
+	obj.fields = map[string]value{}
+	obj.identity = new(int)
+	obj.proto = t
+	if e := c.initialize(t, obj); e != nil {
+		return value{}, e
+	}
+	if t.constructor != nil {
+		r, e := c.invokeWith(n, t.constructor, &obj, args)
+		if e != nil {
+			return value{}, e
+		}
+		if !r.undefined {
+			return value{}, c.fail(c.at(n), "unsupported constructor return")
+		}
+	}
+	return obj, nil
 }
 
 func (c *compiler) member(n *shim.Node, o value) (value, error) {
 	key := n.Name().Text()
+	if binding := o.namespaceCells[key]; binding != nil {
+		field := binding.current
+		field.id = c.apply(n, ir.Read, o, c.textValue(n, key)).id
+		return field, nil
+	}
+	if o.class != nil {
+		return c.staticMember(n, o.class)
+	}
 	if field, ok := o.fields[key]; ok {
 		if field.getter {
 			return c.invokeWith(n, field.fn, &o, nil)
@@ -66,6 +183,22 @@ func (c *compiler) member(n *shim.Node, o value) (value, error) {
 	return value{}, c.fail(c.at(n.Name()), "unknown field "+key)
 }
 
+// Resolve inherited fields at their owning constructor, and methods at
+// their declaration. The caller independently retains the actual receiver.
+func (c *compiler) staticMember(n *shim.Node, t *class) (value, error) {
+	key := n.Name().Text()
+	for ; t != nil; t = t.base {
+		if field, ok := t.statics[key]; ok {
+			field.id = c.apply(n, ir.Read, value{id: t.staticID}, c.textValue(n, key)).id
+			return field, nil
+		}
+		if method, ok := t.staticMethods[key]; ok {
+			return method, nil
+		}
+	}
+	return value{}, c.fail(c.at(n.Name()), "unknown field "+key)
+}
+
 // Select the callable and receiver before evaluating any argument.
 func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 	target := shim.Unwrap(p.Expression())
@@ -76,7 +209,11 @@ func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 			return value{}, c.fail(c.at(target), "invalid super call")
 		}
 		o = *c.receiver
-		f, err = c.member(p, value{proto: c.home.base})
+		if c.staticSuper {
+			f, err = c.staticMember(p, c.home.base)
+		} else {
+			f, err = c.member(p, value{proto: c.home.base})
+		}
 	} else {
 		o, err = c.expr(target)
 		if err != nil {
@@ -148,15 +285,15 @@ func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 	return c.invokeWith(call, f.fn, &o, args)
 }
 func (c *compiler) invokeWith(call *shim.Node, fn *closure, receiver *value, args []value) (value, error) {
-	old, home := c.receiver, c.home
-	defer func() { c.receiver, c.home = old, home }()
+	old, home, static := c.receiver, c.home, c.staticSuper
+	defer func() { c.receiver, c.home, c.staticSuper = old, home, static }()
 	if fn.bound != nil {
 		receiver = fn.bound
 	}
 	if fn.node.Kind == shim.Arrow {
 		receiver = fn.lexical
 	}
-	c.receiver, c.home = receiver, fn.home
+	c.receiver, c.home, c.staticSuper = receiver, fn.home, fn.staticHome
 	if len(fn.prefix) > 0 {
 		args = append(append([]value{}, fn.prefix...), args...)
 	}
@@ -187,12 +324,15 @@ func (c *compiler) initialize(t *class, obj value) error {
 		return c.fail(0, "unsupported recursive initializer")
 	}
 	t.initializing = true
-	src, env, receiver := c.source, c.scope, c.receiver
-	defer func() { t.initializing = false; c.source, c.scope, c.receiver = src, env, receiver }()
+	src, env, receiver, home, static := c.source, c.scope, c.receiver, c.home, c.staticSuper
+	defer func() {
+		t.initializing = false
+		c.source, c.scope, c.receiver, c.home, c.staticSuper = src, env, receiver, home, static
+	}()
 	if err := c.initialize(t.base, obj); err != nil {
 		return err
 	}
-	c.source, c.scope, c.receiver = t.src, t.env, &obj
+	c.source, c.scope, c.receiver, c.home, c.staticSuper = t.src, t.env, &obj, t, false
 	for _, field := range t.fields {
 		key := field.Name().Text()
 		var v value

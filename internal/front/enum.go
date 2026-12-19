@@ -20,25 +20,9 @@ func (c *compiler) enumeration(n *shim.Node) error {
 		if name == "__proto__" {
 			return c.fail(c.at(item), "unsupported enum key")
 		}
-		var v value
-		if init := item.AsEnumMember().Initializer; init != nil {
-			x := shim.Unwrap(init)
-			if x.Kind != shim.Numeric && x.Kind != shim.String && !(x.Kind == shim.Prefix && x.AsPrefixUnaryExpression().Operator == shim.Minus && x.AsPrefixUnaryExpression().Operand.Kind == shim.Numeric) {
-				return c.fail(c.at(x), "unsupported enum initializer")
-			}
-			var e error
-			v, e = c.expr(x)
-			if e != nil {
-				return e
-			}
-		} else if i == 0 {
-			v = c.apply(item, ir.ToNumber, c.textValue(item, "0"))
-		} else {
-			if prior.isString {
-				return c.fail(c.at(item), "expected enum initializer")
-			}
-			one := c.apply(item, ir.ToNumber, c.textValue(item, "1"))
-			v = c.apply(item, ir.Add, prior, one)
+		v, e := c.enumValue(item, i, prior)
+		if e != nil {
+			return e
 		}
 		key := c.textValue(item, name)
 		c.apply(item, ir.Write, obj, key, v)
@@ -50,4 +34,22 @@ func (c *compiler) enumeration(n *shim.Node) error {
 	}
 	c.names[n.Name().Text()] = &cell{current: obj}
 	return nil
+}
+
+func (c *compiler) enumValue(item *shim.Node, index int, prior value) (value, error) {
+	if init := item.AsEnumMember().Initializer; init != nil {
+		x := shim.Unwrap(init)
+		if x.Kind != shim.Numeric && x.Kind != shim.String && !(x.Kind == shim.Prefix && x.AsPrefixUnaryExpression().Operator == shim.Minus && x.AsPrefixUnaryExpression().Operand.Kind == shim.Numeric) {
+			return value{}, c.fail(c.at(x), "unsupported enum initializer")
+		}
+		return c.expr(x)
+	}
+	if index == 0 {
+		return c.apply(item, ir.ToNumber, c.textValue(item, "0")), nil
+	}
+	if prior.isString {
+		return value{}, c.fail(c.at(item), "expected enum initializer")
+	}
+	one := c.apply(item, ir.ToNumber, c.textValue(item, "1"))
+	return c.apply(item, ir.Add, prior, one), nil
 }

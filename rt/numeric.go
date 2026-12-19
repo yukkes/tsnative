@@ -112,3 +112,10 @@ func (v Value) Display() string {
 }
 
 func Multiply(a, b Value) Value { return Number(ToNumber(a).number * ToNumber(b).number) }
+
+// These operations receive operands proven to be numbers. Go's IEEE
+// comparisons have the required signed-zero and NaN behavior.
+func NumberLT(a, b Value) Value { return Boolean(a.number < b.number) }
+func NumberLE(a, b Value) Value { return Boolean(a.number <= b.number) }
+func NumberGT(a, b Value) Value { return Boolean(a.number > b.number) }
+func NumberGE(a, b Value) Value { return Boolean(a.number >= b.number) }

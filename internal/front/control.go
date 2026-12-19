@@ -36,6 +36,8 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 		var done completion
 		var err error
 		switch stmt.Kind {
+		case shim.If:
+			done, err = c.ifStatement(stmt, yield)
 		case shim.Return:
 			if stmt.Expression() == nil {
 				return completion{returned, c.apply(stmt, ir.Missing)}, nil

@@ -14,6 +14,12 @@ const (
 	MapSize       Builtin = "MapSize"
 	NewMap        Builtin = "NewMap"
 	Multiply      Builtin = "Multiply"
+	NumberLT      Builtin = "NumberLT"
+	NumberLE      Builtin = "NumberLE"
+	NumberGT      Builtin = "NumberGT"
+	NumberGE      Builtin = "NumberGE"
+	IsArray       Builtin = "IsArray"
+	LogicalNot    Builtin = "LogicalNot"
 	ArrayAt       Builtin = "ArrayAt"
 	Stringify     Builtin = "Stringify"
 	FunctionToken Builtin = "FunctionToken"
@@ -60,6 +66,12 @@ var arity = map[Builtin]int{
 	MapSize:       1,
 	NewMap:        0,
 	Multiply:      2,
+	NumberLT:      2,
+	NumberLE:      2,
+	NumberGT:      2,
+	NumberGE:      2,
+	IsArray:       1,
+	LogicalNot:    1,
 	ArrayAt:       2,
 	Stringify:     1,
 	FunctionToken: 0, TypeOf: 1,

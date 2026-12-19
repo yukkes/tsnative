@@ -33,6 +33,18 @@ func lower(p ir.Program, opt bool, unknown []ir.ValueID) (gir.Program, error) {
 	out := make(gir.Program, len(p))
 	for i, op := range p {
 		switch v := op.(type) {
+		case ir.If:
+			out[i] = gir.Node{Origin: i, Kind: gir.If, Operand: uint32(v.Condition)}
+		case ir.Else:
+			out[i] = gir.Node{Origin: i, Kind: gir.Else}
+		case ir.EndIf:
+			out[i] = gir.Node{Origin: i, Kind: gir.EndIf}
+		case ir.Slot:
+			out[i] = gir.Node{Origin: i, Kind: gir.Slot, ID: uint32(v.ID), Operand: uint32(v.Initial)}
+		case ir.Store:
+			out[i] = gir.Node{Origin: i, Kind: gir.Store, Object: uint32(v.Slot), Operand: uint32(v.Value)}
+		case ir.Load:
+			out[i] = gir.Node{Origin: i, Kind: gir.Load, ID: uint32(v.ID), Object: uint32(v.Slot)}
 		case ir.Apply:
 			out[i] = gir.Node{Origin: i, Kind: gir.RuntimeCall, ID: uint32(v.ID), Callee: string(v.Code), Text: v.Literal, Args: operands(v.Args)}
 		case ir.Output:

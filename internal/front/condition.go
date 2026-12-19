@@ -5,40 +5,103 @@ import (
 	"github.com/yukkes/tsnative/internal/ir"
 )
 
-// Only select a branch when its truth value is known. Never visit an
-// untaken expression, which could mutate a captured binding or throw.
-func (c *compiler) condition(n *shim.Node) (bool, error) {
-	x := shim.Unwrap(n)
-	switch x.Kind {
-	case shim.Assertion:
-		return c.condition(x.Expression())
-	case shim.Prefix:
-		u := x.AsPrefixUnaryExpression()
-		if u.Operator == shim.Bang {
-			b, e := c.condition(u.Operand)
-			return !b, e
-		}
+type predicate struct {
+	v                      value
+	known, truth, inverted bool
+}
 
-	}
-	v, e := c.expr(x)
+// Expression-level conditional lowering still needs a proven value: its
+// result must not leak a definition from either unselected arm.
+func (c *compiler) condition(n *shim.Node) (bool, error) {
+	p, e := c.testCondition(n)
 	if e != nil {
 		return false, e
 	}
-	if v.undefined || v.null {
-		return false, nil
+	if !p.known {
+		return false, c.fail(c.at(shim.Unwrap(n)), "unsupported dynamic condition")
 	}
-	if v.fields != nil || v.fn != nil || v.class != nil {
-		return true, nil
-	}
-	if op, ok := c.p[v.id].(ir.Apply); ok {
-		switch op.Code {
-		case ir.TrueValue:
-			return true, nil
-		case ir.FalseValue:
-			return false, nil
-		case ir.Text:
-			return op.Literal != "", nil
+	return p.truth, nil
+}
+
+func (c *compiler) testCondition(n *shim.Node) (predicate, error) {
+	x := shim.Unwrap(n)
+	switch x.Kind {
+	case shim.Assertion:
+		return c.testCondition(x.Expression())
+	case shim.Assignment:
+		b := x.AsBinaryExpression()
+		switch b.OperatorToken.Kind {
+		case shim.And, shim.Or:
+			return c.shortCircuit(x, b.Left, b.Right, b.OperatorToken.Kind == shim.Or)
+		}
+	case shim.Prefix:
+		u := x.AsPrefixUnaryExpression()
+		if u.Operator == shim.Bang {
+			p, e := c.testCondition(u.Operand)
+			p.truth, p.inverted = !p.truth, !p.inverted
+			return p, e
 		}
 	}
-	return false, c.fail(c.at(x), "unsupported dynamic condition")
+	v, e := c.expr(x)
+	if e != nil {
+		return predicate{}, e
+	}
+	if v.undefined || v.null {
+		return predicate{known: true}, nil
+	}
+	if v.fields != nil || v.fn != nil || v.class != nil {
+		return predicate{known: true, truth: true}, nil
+	}
+	switch op := c.valueOp(v); op.Code {
+	case ir.TrueValue:
+		return predicate{known: true, truth: true}, nil
+	case ir.FalseValue:
+		return predicate{known: true}, nil
+	case ir.Text:
+		return predicate{known: true, truth: op.Literal != ""}, nil
+	}
+	return predicate{v: v}, nil
+}
+
+// valueOp inspects the emitted definition, not a TypeScript annotation.
+// In particular, reads and overloaded operations may still be dynamic.
+func (c *compiler) valueOp(v value) ir.Apply {
+	op, _ := c.p[v.id].(ir.Apply)
+	return op
+}
+
+func (c *compiler) knownType(v value) string {
+	if v.runtimeTag != "" {
+		return v.runtimeTag
+	}
+	switch c.valueOp(v).Code {
+	case ir.Missing:
+		return "undefined"
+	case ir.Text, ir.TypeOf:
+		return "string"
+	case ir.ToNumber, ir.Negate, ir.Multiply, ir.Length:
+		return "number"
+	case ir.TrueValue, ir.FalseValue, ir.Equal, ir.NotEqual, ir.NumberLT, ir.NumberLE, ir.NumberGT, ir.NumberGE, ir.IsArray:
+		return "boolean"
+	case ir.FunctionToken:
+		return "function"
+	case ir.NullValue, ir.Plain, ir.List, ir.NewMap, ir.NewRegexp:
+		return "object"
+	default:
+		return ""
+	}
+}
+
+func (c *compiler) boolean(n *shim.Node, b bool) value {
+	if b {
+		return c.apply(n, ir.TrueValue)
+	}
+	return c.apply(n, ir.FalseValue)
+}
+
+func (c *compiler) strictTag(v value) string {
+	if c.valueOp(v).Code == ir.NullValue {
+		return "null"
+	}
+	return c.knownType(v)
 }

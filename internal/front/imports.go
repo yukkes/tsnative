@@ -97,16 +97,17 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 		}
 		var name *shim.Node
 		switch n.Kind {
-		case shim.Enum, shim.Class, shim.Function:
+		case shim.Enum, shim.Class, shim.Function, shim.Namespace:
 			name = n.Name()
 		case shim.Variable:
 			name, _ = shim.Const(n)
 		}
 		if name != nil && shim.Exported(n) {
-			if result[name.Text()] != nil {
+			binding := c.names[name.Text()]
+			if prior := result[name.Text()]; prior != nil && prior != binding {
 				return nil, c.fail(c.at(n), "duplicate export "+name.Text())
 			}
-			result[name.Text()] = c.names[name.Text()]
+			result[name.Text()] = binding
 			// Later statements in this very module can call an imported
 			// closure that reads this export before module completion.
 			for _, link := range c.pending[id] {
@@ -252,4 +253,23 @@ func (c *compiler) link(n *shim.Node) error {
 		c.names[name.Local] = b
 	}
 	return nil
+}
+
+// Match the actual lexical binding, not a pending import in the same
+// source file that a local variable or parameter shadows.
+func (c *compiler) pendingName(name string) (string, shim.ImportName, bool) {
+	for scope := c.scope; scope != nil; scope = scope.parent {
+		if _, declared := scope.names[name]; !declared {
+			continue
+		}
+		for module, links := range c.pending {
+			for _, link := range links {
+				if link.scope == scope && link.name.Local == name {
+					return module, link.name, true
+				}
+			}
+		}
+		break
+	}
+	return "", shim.ImportName{}, false
 }

@@ -61,6 +61,21 @@ with commas. Set this variable to `package#export` only for a function
 with that contract. Without a mapping, bare imports fail. The generated
 program needs neither this setting nor the JavaScript package.
 
+
+## Class initialization
+
+Static identifier fields (including readonly fields) initialize once, in source
+order, after the class is bound. An initializer can construct its own class.
+For a base class with an explicit constructor, evaluate arguments before
+instance fields, then run the constructor against the new receiver; overload
+signatures are erased. Reject derived or inherited explicit constructors,
+parameter properties, non-undefined constructor returns, and early reads of
+not-yet-initialized static fields. Synchronous identifier-named static
+methods resolve through the inheritance chain and run with the actual class
+receiver. Direct static super access starts at the declaring class's base.
+Static getters, static blocks, dynamic writes to static fields, and detached
+calls that read this are outside this subset.
+
 ## Control flow subset
 
 The compiler expands finite, statically resolved method calls, bound calls,
@@ -73,3 +88,13 @@ For direct Promise.resolve reactions, the compiler queues the reaction
 bodies and emits their operations in FIFO order after synchronous work.
 This subset excludes timers, rejected promises and general chained promises.
 The core suite does not establish compatibility with arbitrary applications.
+
+## Regular-expression subset
+
+Regular-expression literals expose .test() and, for the existing g
+subset, lastIndex. Non-global patterns admit ^, $ and (?:...).
+The standalone i flag folds ASCII literals, ranges and negated classes
+without introducing Go's Unicode case folding, so k does not gain a
+match for the Kelvin sign. Reject non-ASCII pattern characters and
+escapes with i, combined/Unicode flags, lookaround and backreferences.
+Match captures and dot semantics are not provided.

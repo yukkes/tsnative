@@ -37,6 +37,7 @@ func CompileWithAdapter(path, text, keyAdapter string) (ir.Program, error) {
 
 type value struct {
 	namespace       bool
+	namespaceCells  map[string]*cell
 	enum            bool
 	getter          bool
 	class, proto    *class
@@ -48,17 +49,20 @@ type value struct {
 	fields          map[string]value
 	array, isString bool
 	isMap           bool
+	runtimeTag      string
 	regexp          bool
 }
 type compiler struct {
-	intrinsics map[ir.Builtin]value
-	receiver   *value
-	home       *class
-	jobs       []job
-	keyAdapter string
-	modules    map[string]exports
-	pending    map[string][]pendingImport
-	namespaces map[string]*cell
+	intrinsics  map[ir.Builtin]value
+	receiver    *value
+	home        *class
+	staticSuper bool
+	jobs        []job
+	keyAdapter  string
+	modules     map[string]exports
+	pending     map[string][]pendingImport
+	namespaces  map[string]*cell
+	enumSource  map[string]enumSource
 	*source
 	*scope
 	active map[*shim.Node]bool
@@ -85,16 +89,24 @@ func (c *compiler) statement(n *shim.Node) error {
 		return nil
 	}
 	switch n.Kind {
+	case shim.If, shim.Block:
+		done, e := c.sequence([]*shim.Node{n}, nil)
+		if e == nil && done.kind != normal {
+			return c.fail(c.at(n), "unsupported abrupt module completion")
+		}
+		return e
 	case shim.Enum:
 		return c.enumeration(n)
 	case shim.Class:
 		return c.classDeclaration(n)
+	case shim.Namespace:
+		return c.runtimeNamespace(n)
 	case shim.ForOf:
 		return c.forOf(n)
 	case shim.Function, shim.Interface, shim.TypeAlias:
 		return nil
 	case shim.Variable:
-		name, init, mutable := shim.Local(n)
+		name, init, mutable := shim.Local(n, c.scope.namespace)
 		if name == nil {
 			return c.fail(c.at(n), "unsupported declaration")
 		}
@@ -154,27 +166,23 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return c.newMap(x)
 		}
 		name := x.Expression()
-		if name.Kind != shim.Identifier || len(x.Arguments()) != 0 {
+		if name.Kind != shim.Identifier {
 			break
 		}
 		b := c.lookup(name.Text())
 		if b == nil || b.current.class == nil {
 			break
 		}
-		obj := c.apply(x, ir.Plain)
-		obj.fields = map[string]value{}
-		obj.identity = new(int)
-		obj.proto = b.current.class
-		if err := c.initialize(obj.proto, obj); err != nil {
-			return value{}, err
-		}
-		return obj, nil
+		return c.construct(x, b.current.class)
 	case shim.Arrow:
 		return c.function(x)
 	case shim.TypeOf:
 		v, e := c.expr(x.Expression())
 		if e != nil {
 			return value{}, e
+		}
+		if name := c.knownType(v); name != "" {
+			return c.textValue(x, name), nil
 		}
 		return c.apply(x, ir.TypeOf, v), nil
 	case shim.Template:
@@ -213,14 +221,21 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			return c.apply(x, ir.Missing), nil
 		}
 		if b := c.lookup(x.Text()); b != nil {
-			return b.current, nil
+			return c.readCell(x, b), nil
 		}
-		for _, links := range c.pending {
-			for _, link := range links {
-				if link.src == c.source && link.name.Local == x.Text() {
-					return value{}, c.fail(c.at(x), "early read in module cycle: "+x.Text())
+		if id, imported, pending := c.pendingName(x.Text()); pending {
+			if !imported.Namespace {
+				origin, found := c.findExportOrigin(enumExport{id, imported.Remote}, map[enumExport]bool{})
+				if found && origin.origin.module != "" {
+					// Consult the defining cell on every read, not a
+					// snapshot of an unfinished facade's exports.
+					b := c.modules[origin.origin.module][origin.origin.name]
+					if b != nil && !b.mutable {
+						return b.current, nil
+					}
 				}
 			}
+			return value{}, c.fail(c.at(x), "early read in module cycle: "+x.Text())
 		}
 		return value{}, c.fail(c.at(x), "unknown name "+x.Text())
 	case shim.Postfix:
@@ -282,7 +297,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if o.fields == nil || o.array || o.isMap || o.regexp || o.namespace {
+		if o.fields == nil || o.array || o.isMap || o.regexp || o.namespace || o.namespaceCells != nil {
 			break
 		}
 		key := target.Name().Text()
@@ -351,6 +366,15 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if x.Name().Kind != shim.Identifier {
 			break
 		}
+		if shim.Unwrap(x.Expression()).Kind == shim.Super && c.staticSuper {
+			if c.receiver == nil || c.home == nil || c.home.base == nil || x.QuestionDotToken() != nil {
+				return value{}, c.fail(c.at(x), "invalid static super access")
+			}
+			return c.staticMember(x, c.home.base)
+		}
+		if v, ok, err := c.cyclicConstMember(x); ok || err != nil {
+			return v, err
+		}
 		o, e := c.expr(x.Expression())
 		if e != nil {
 			return value{}, e
@@ -377,6 +401,20 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		op := b.OperatorToken.Kind
 		if op == shim.Equals {
 			left := shim.Unwrap(b.Left)
+			if left.Kind == shim.Identifier {
+				target := c.lookup(left.Text())
+				if target == nil || !target.mutable {
+					return value{}, c.fail(c.at(left), "expected mutable binding")
+				}
+				v, e := c.expr(b.Right)
+				if e != nil {
+					return value{}, e
+				}
+				if e := c.assignCell(x, target, v); e != nil {
+					return value{}, e
+				}
+				return v, nil
+			}
 			if (left.Kind != shim.Property && left.Kind != shim.Index) || left.QuestionDotToken() != nil {
 				break
 			}
@@ -385,6 +423,18 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			key, ok := assignmentKey(left, o.array)
+			if ok && o.namespaceCells != nil {
+				target := o.namespaceCells[key]
+				if target == nil || !target.mutable {
+					return value{}, c.fail(c.at(left), "expected mutable namespace field")
+				}
+				v, e := c.expr(b.Right)
+				if e != nil {
+					return value{}, e
+				}
+				c.setCell(x, target, v)
+				return v, nil
+			}
 			if !ok || o.isMap || o.regexp || o.namespace || o.fields == nil || key == "__proto__" {
 				break
 			}
@@ -426,11 +476,39 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if op == shim.In && z.array && a.fields == nil {
 			return c.apply(x, ir.HasOwn, z, a), nil
 		}
-		if op == shim.StrictNotEqual {
-			return c.apply(x, ir.NotEqual, a, z), nil
+		if op == shim.StrictEqual || op == shim.StrictNotEqual {
+			// Operands have already been evaluated in order. Fold only
+			// known outcomes; other values still use runtime equality.
+			left, right := c.valueOp(a), c.valueOp(z)
+			if left.Code == ir.Text && right.Code == ir.Text {
+				return c.boolean(x, (left.Literal == right.Literal) == (op == shim.StrictEqual)), nil
+			}
+			// With strict equality, different known runtime tags
+			// cannot match. Missing and null are singleton tags.
+			leftTag, rightTag := c.strictTag(a), c.strictTag(z)
+			if leftTag != "" && rightTag != "" {
+				if leftTag != rightTag {
+					return c.boolean(x, op == shim.StrictNotEqual), nil
+				}
+				if leftTag == "undefined" || leftTag == "null" {
+					return c.boolean(x, op == shim.StrictEqual), nil
+				}
+			}
+			compare := ir.Equal
+			if op == shim.StrictNotEqual {
+				compare = ir.NotEqual
+			}
+			return c.apply(x, compare, a, z), nil
 		}
-		if op == shim.StrictEqual {
-			return c.apply(x, ir.Equal, a, z), nil
+		switch op {
+		case shim.LessThan:
+			return c.numberRelation(x, ir.NumberLT, a, z)
+		case shim.LessThanEqual:
+			return c.numberRelation(x, ir.NumberLE, a, z)
+		case shim.GreaterThan:
+			return c.numberRelation(x, ir.NumberGT, a, z)
+		case shim.GreaterThanEqual:
+			return c.numberRelation(x, ir.NumberGE, a, z)
 		}
 		if op == shim.Multiply && a.fields == nil && z.fields == nil {
 			return c.apply(x, ir.Multiply, a, z), nil
@@ -494,6 +572,8 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			break
 		}
 		switch {
+		case c.global("Array") && method(x, "Array", "isArray"):
+			return c.arrayIsArray(x)
 		case len(args) == 1 && c.global("JSON") && method(x, "JSON", "stringify"):
 			v, e := c.expr(args[0])
 			if e != nil {
@@ -516,6 +596,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			o, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
+			}
+			if o.namespaceCells != nil {
+				return value{}, c.fail(c.at(x), "unsupported clone of a namespace")
 			}
 			cloned := cloneShape(o, map[*int]value{})
 			cloned.id = c.apply(x, ir.Clone, o).id

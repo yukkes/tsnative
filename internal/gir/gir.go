@@ -11,6 +11,12 @@ const (
 	Record
 	Set
 	Get
+	If
+	Else
+	EndIf
+	Slot
+	Store
+	Load
 )
 
 type Node struct {

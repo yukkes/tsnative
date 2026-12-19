@@ -56,3 +56,22 @@ func TypeOf(v Value) Value {
 		return String("object")
 	}
 }
+
+// IsArray uses the runtime array tag, not the presence of a length field.
+func IsArray(v Value) Value { return Boolean(v.kind == ArrayKind) }
+
+// Truthy applies ToBoolean without invoking user conversion hooks.
+func Truthy(v Value) bool {
+	switch v.kind {
+	case UndefinedKind, NullKind:
+		return false
+	case BooleanKind, NumberKind:
+		return v.number != 0 && v.number == v.number
+	case StringKind:
+		return v.text != ""
+	default:
+		return true
+	}
+}
+
+func LogicalNot(v Value) Value { return Boolean(!Truthy(v)) }

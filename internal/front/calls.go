@@ -10,10 +10,15 @@ import (
 type cell struct {
 	current value
 	mutable bool
+	owner   *value
+	slot    *ir.ValueID
+	slotTag string
+	key     string
 }
 type scope struct {
-	parent *scope
-	names  map[string]*cell
+	parent    *scope
+	names     map[string]*cell
+	namespace bool
 }
 
 func (s *scope) lookup(name string) *cell {
@@ -25,7 +30,12 @@ func (s *scope) lookup(name string) *cell {
 	return nil
 }
 func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
-	c.scope = &scope{parent: parent, names: map[string]*cell{}}
+	return c.enterScope(nodes, parent, false)
+}
+
+func (c *compiler) enterScope(nodes []*shim.Node, parent *scope, namespace bool) error {
+	c.scope = &scope{parent: parent, names: map[string]*cell{}, namespace: namespace}
+	functions, augmented := map[string]bool{}, map[string]bool{}
 	for _, n := range nodes {
 		if shim.Ambient(n) {
 			continue
@@ -34,18 +44,26 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 		switch n.Kind {
 		case shim.Enum, shim.Class, shim.Function:
 			name = n.Name()
+		case shim.Namespace:
+			name, _ = shim.NamespaceBlock(n)
 		case shim.Variable:
-			name, _, _ = shim.Local(n)
+			name, _, _ = shim.Local(n, namespace)
 		default:
 			continue
 		}
 		if name == nil {
 			return c.fail(c.at(n), "unsupported declaration")
 		}
-		if _, ok := c.names[name.Text()]; ok {
-			return c.fail(c.at(name), "duplicate binding "+name.Text())
+		key := name.Text()
+		if _, ok := c.names[key]; ok {
+			if n.Kind == shim.Namespace && functions[key] && !augmented[key] {
+				augmented[key] = true
+				continue
+			}
+			return c.fail(c.at(name), "duplicate binding "+key)
 		}
-		c.names[name.Text()] = nil
+		c.names[key] = nil
+		functions[key] = n.Kind == shim.Function
 	}
 	for _, n := range nodes {
 		if shim.Ambient(n) {
@@ -56,7 +74,11 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 			if e != nil {
 				return e
 			}
-			c.names[n.Name().Text()] = &cell{current: v}
+			key := n.Name().Text()
+			if augmented[key] {
+				v = namespaceValue(v)
+			}
+			c.names[key] = &cell{current: v}
 		}
 	}
 	return nil
@@ -65,6 +87,7 @@ func (c *compiler) enter(nodes []*shim.Node, parent *scope) error {
 type closure struct {
 	intrinsic      ir.Builtin
 	home           *class
+	staticHome     bool
 	bound, lexical *value
 	prefix         []value
 	generator      bool
@@ -74,7 +97,7 @@ type closure struct {
 }
 
 func (c *compiler) function(n *shim.Node) (value, error) {
-	if (n.Modifiers() != nil && !shim.Exported(n)) || n.Body() == nil {
+	if (n.Modifiers() != nil && !shim.Exported(n) && !shim.StaticMethod(n)) || n.Body() == nil {
 		return value{}, c.fail(c.at(n), "unsupported function")
 	}
 	params := parameters(n)
@@ -190,6 +213,9 @@ func (c *compiler) activate(call *shim.Node, fn *closure, args []value) (value, 
 	if completion.kind == returned {
 		return completion.v, nil
 	}
+	if completion.kind != normal {
+		return value{}, c.fail(c.at(body), "unsupported abrupt function completion")
+	}
 	return c.apply(body, ir.Missing), nil
 }
 func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error) {
@@ -202,8 +228,11 @@ func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error)
 		if b == nil || !b.mutable {
 			return value{}, c.fail(c.at(target), "expected mutable binding")
 		}
+		if b.slot != nil {
+			return value{}, c.fail(c.at(target), "unsupported increment of a dynamic binding")
+		}
 		current = b.current
-		store = func(v value) { b.current = v }
+		store = func(v value) { c.setCell(target, b, v) }
 	case shim.Property:
 		if target.QuestionDotToken() != nil || target.Name().Kind != shim.Identifier {
 			return value{}, c.fail(c.at(target), "unsupported increment target")
@@ -213,6 +242,15 @@ func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error)
 			return value{}, e
 		}
 		key := target.Name().Text()
+		if o.namespaceCells != nil {
+			b := o.namespaceCells[key]
+			if b == nil || !b.mutable {
+				return value{}, c.fail(c.at(target), "expected mutable namespace field")
+			}
+			current = b.current
+			store = func(v value) { c.setCell(target, b, v) }
+			break
+		}
 		field, ok := o.fields[key]
 		if o.namespace || !ok || field.getter {
 			return value{}, c.fail(c.at(target), "expected writable field")

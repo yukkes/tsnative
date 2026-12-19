@@ -105,19 +105,24 @@ func RawTemplate(n *Node) *Node {
 }
 
 const (
-	Numeric         = ast.KindNumericLiteral
-	Regexp          = ast.KindRegularExpressionLiteral
-	Conditional     = ast.KindConditionalExpression
-	Bang            = ast.KindExclamationToken
-	Prefix          = ast.KindPrefixUnaryExpression
-	Minus           = ast.KindMinusToken
-	Plus            = ast.KindPlusToken
-	StrictEqual     = ast.KindEqualsEqualsEqualsToken
-	FieldAssignment = ast.KindPropertyAssignment
-	Equals          = ast.KindEqualsToken
-	Null            = ast.KindNullKeyword
-	True            = ast.KindTrueKeyword
-	False           = ast.KindFalseKeyword
+	Numeric          = ast.KindNumericLiteral
+	Regexp           = ast.KindRegularExpressionLiteral
+	Conditional      = ast.KindConditionalExpression
+	If               = ast.KindIfStatement
+	Bang             = ast.KindExclamationToken
+	Prefix           = ast.KindPrefixUnaryExpression
+	Minus            = ast.KindMinusToken
+	Plus             = ast.KindPlusToken
+	StrictEqual      = ast.KindEqualsEqualsEqualsToken
+	LessThan         = ast.KindLessThanToken
+	LessThanEqual    = ast.KindLessThanEqualsToken
+	GreaterThan      = ast.KindGreaterThanToken
+	GreaterThanEqual = ast.KindGreaterThanEqualsToken
+	FieldAssignment  = ast.KindPropertyAssignment
+	Equals           = ast.KindEqualsToken
+	Null             = ast.KindNullKeyword
+	True             = ast.KindTrueKeyword
+	False            = ast.KindFalseKeyword
 )
 const (
 	Interface = ast.KindInterfaceDeclaration
@@ -146,9 +151,9 @@ const (
 	Shorthand = ast.KindShorthandPropertyAssignment
 )
 
-func Local(n *Node) (name, init *Node, mutable bool) {
+func Local(n *Node, namespace bool) (name, init *Node, mutable bool) {
 	l := n.AsVariableStatement().DeclarationList
-	if l.Flags&ast.NodeFlagsBlockScoped == ast.NodeFlagsLet && n.Modifiers() == nil && len(l.AsVariableDeclarationList().Declarations.Nodes) == 1 {
+	if l.Flags&ast.NodeFlagsBlockScoped == ast.NodeFlagsLet && (n.Modifiers() == nil || namespace && Exported(n)) && len(l.AsVariableDeclarationList().Declarations.Nodes) == 1 {
 		d := l.AsVariableDeclarationList().Declarations.Nodes[0].AsVariableDeclaration()
 		if d.Name().Kind == Identifier {
 			if d.Initializer == nil {
@@ -165,6 +170,9 @@ const Import = ast.KindImportDeclaration
 
 func Exported(n *Node) bool {
 	mods := n.ModifierNodes()
+	if n.Kind == Enum && len(mods) == 2 && mods[0].Kind == ast.KindExportKeyword && mods[1].Kind == ast.KindConstKeyword {
+		return true
+	}
 	return len(mods) == 1 && mods[0].Kind == ast.KindExportKeyword
 }
 
@@ -209,17 +217,19 @@ func Imports(n *Node) (string, []ImportName, bool) {
 }
 
 const (
-	Method = ast.KindMethodDeclaration
-	Getter = ast.KindGetAccessor
-	This   = ast.KindThisKeyword
-	Super  = ast.KindSuperKeyword
-	Class  = ast.KindClassDeclaration
-	New    = ast.KindNewExpression
-	And    = ast.KindAmpersandAmpersandToken
-	Try    = ast.KindTryStatement
-	ForOf  = ast.KindForOfStatement
-	Yield  = ast.KindYieldExpression
-	Break  = ast.KindBreakStatement
+	Method   = ast.KindMethodDeclaration
+	Getter   = ast.KindGetAccessor
+	This     = ast.KindThisKeyword
+	Super    = ast.KindSuperKeyword
+	Class    = ast.KindClassDeclaration
+	New      = ast.KindNewExpression
+	And      = ast.KindAmpersandAmpersandToken
+	Or       = ast.KindBarBarToken
+	Try      = ast.KindTryStatement
+	ForOf    = ast.KindForOfStatement
+	Yield    = ast.KindYieldExpression
+	Break    = ast.KindBreakStatement
+	Continue = ast.KindContinueStatement
 )
 
 func BaseClass(n *Node) (*Node, bool) {
@@ -305,7 +315,7 @@ const (
 
 func Ambient(n *Node) bool {
 	switch n.Kind {
-	case Function, Variable, Class, Enum:
+	case Function, Variable, Class, Enum, Namespace:
 		if n.Kind == Function && n.Body() == nil {
 			return true
 		}
@@ -333,4 +343,53 @@ func ParameterBindings(param *Node) ([]*Node, bool) {
 		}
 	}
 	return elems, true
+}
+
+const Namespace = ast.KindModuleDeclaration
+
+func NamespaceBlock(n *Node) (name *Node, statements []*Node) {
+	d := n.AsModuleDeclaration()
+	if d.Keyword != ast.KindNamespaceKeyword || d.Name().Kind != Identifier ||
+		d.Body == nil || d.Body.Kind != ast.KindModuleBlock ||
+		(n.Modifiers() != nil && !Exported(n)) {
+		return nil, nil
+	}
+	return d.Name(), d.Body.AsModuleBlock().Statements.Nodes
+}
+
+func ConstEnum(n *Node) bool {
+	return n.Kind == Enum && n.ModifierFlags()&ast.ModifierFlagsConst != 0
+}
+
+// Declare fields are type-only and must not add an own property.
+func DeclaredField(n *Node) bool {
+	return n.Kind == ClassField && n.Name().Kind == Identifier &&
+		n.ModifierFlags()&ast.ModifierFlagsAmbient != 0 &&
+		n.AsPropertyDeclaration().Initializer == nil
+}
+
+const Constructor = ast.KindConstructor
+
+// ClassFieldModifiers accepts only the runtime static modifier and the
+// type-only readonly modifier. Other class element forms are not lowered.
+func ClassFieldModifiers(n *Node) (static, ok bool) {
+	for _, modifier := range n.ModifierNodes() {
+		switch modifier.Kind {
+		case ast.KindStaticKeyword:
+			static = true
+		case ast.KindReadonlyKeyword:
+		default:
+			return false, false
+		}
+	}
+	return static, true
+}
+
+// StaticMethod accepts a synchronous identifier method with only the static modifier.
+func StaticMethod(n *Node) bool {
+	if n.Kind != Method {
+		return false
+	}
+	mods := n.ModifierNodes()
+	return len(mods) == 1 && mods[0].Kind == ast.KindStaticKeyword
 }
