@@ -26,10 +26,15 @@ type CompileOptions struct {
 	// IgnoreDebugger omits debugger statements for execution without a
 	// JavaScript inspector. The default rejects them.
 	IgnoreDebugger bool
+	// NodeCJS enables only implemented CommonJS host operations.
+	NodeCJS bool
 }
 
 func CompileWithOptions(path, text string, options CompileOptions) (ir.Program, error) {
 	s := source{path: path, text: text}
+	if options.NodeCJS && explicitESModule(path) {
+		return nil, s.fail(0, "Node CJS profile does not accept an explicit ES module")
+	}
 	nodes, e := s.parse()
 	if e != nil {
 		return nil, e
@@ -37,7 +42,7 @@ func CompileWithOptions(path, text string, options CompileOptions) (ir.Program, 
 	if p, err := s.stringsOnly(nodes, options.IgnoreDebugger); err == nil {
 		return p, nil
 	}
-	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: options.KeyAdapter, ignoreDebugger: options.IgnoreDebugger}
+	c := compiler{source: &s, active: map[*shim.Node]bool{}, namespaces: map[string]*cell{}, modules: map[string]exports{}, keyAdapter: options.KeyAdapter, ignoreDebugger: options.IgnoreDebugger, nodeCJS: options.NodeCJS}
 	if _, e := c.module(&s, nodes); e != nil {
 		return nil, e
 	}
@@ -77,6 +82,9 @@ type compiler struct {
 	tryDepth        int
 	returnTarget    *returnRegion
 	jobs            []job
+	ticks           []job
+	nodeCJS         bool
+	esmJobs         bool
 	keyAdapter      string
 	ignoreDebugger  bool
 	modules         map[string]exports
@@ -215,6 +223,12 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 	case shim.Arrow:
 		return c.function(x)
 	case shim.TypeOf:
+		if name, recognized, e := c.nodeTypeOf(x.Expression()); recognized {
+			if e != nil {
+				return value{}, e
+			}
+			return c.textValue(x, name), nil
+		}
 		if c.stackCaptureMember(x.Expression()) {
 			return c.textValue(x, "function"), nil
 		}
@@ -409,6 +423,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		return o, nil
 	case shim.Property:
+		if c.nodeProcessProperty(x, "browser") {
+			return c.apply(x, ir.Missing), nil
+		}
 		if err := c.lexicalError(x.Expression()); err != nil && x.QuestionDotToken() == nil && shim.Named(x.Name(), "stack") {
 			if !err.captured {
 				return value{}, c.fail(c.at(x), "unsupported uncaptured Error.stack")
@@ -586,6 +603,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
+		if c.nodeProcessProperty(callee, "nextTick") {
+			return c.scheduleNextTick(x)
+		}
 		if c.stackCaptureMember(callee) {
 			return c.captureErrorStack(x)
 		}

@@ -13,8 +13,9 @@ tsnative build hello.ts -o hello
 | hello.ts | Yes | One readable UTF-8 entry file |
 | -o hello | Yes | One executable destination |
 | --debugger=ignore | No | Omit TypeScript debugger statements |
+| --host=node-cjs | No | Enable the confined Node CJS host queue |
 
-The arguments must be in this order. A reached debugger statement is rejected
+The four required arguments must be in this order; optional flags go after them and each may be given only once. A reached debugger statement is rejected
 by default. With the optional flag, the statement has no runtime effect, as in
 ordinary Node execution without a debugger attached. This option does not
 provide a JavaScript inspector, breakpoints, or pausing on debugger attachment.

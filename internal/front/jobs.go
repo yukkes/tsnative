@@ -25,8 +25,8 @@ func (c *compiler) log(x *shim.Node) (value, error) {
 }
 
 type job struct {
-	fn       *closure
-	argument value
+	fn   *closure
+	args []value
 }
 
 // The supported reactions are on already fulfilled promises. Append their
@@ -54,18 +54,37 @@ func (c *compiler) schedule(call, p *shim.Node) (value, error) {
 	if callback.fn == nil || callback.fn.generator {
 		return value{}, c.fail(c.at(call), "unsupported reaction")
 	}
-	c.jobs = append(c.jobs, job{callback.fn, arg})
+	c.jobs = append(c.jobs, job{callback.fn, []value{arg}})
 	return c.apply(call, ir.Missing), nil
 }
 func (c *compiler) drain() error {
-	for i := 0; i < len(c.jobs); i++ {
-		j := c.jobs[i]
+	if c.esmJobs && len(c.ticks) != 0 {
+		c.source = c.ticks[0].fn.src
+		return c.fail(c.at(c.ticks[0].fn.node), "process.nextTick scheduling requires a synchronous CJS entry")
+	}
+	tick, micro := 0, 0
+	run := func(j job) error {
 		c.source = j.fn.src
-		if i >= 10000 {
+		if tick+micro >= 10000 {
 			return c.fail(c.at(j.fn.node), "unsupported unbounded job queue")
 		}
-		if _, e := c.invokeWith(j.fn.node, j.fn, nil, []value{j.argument}); e != nil {
-			return e
+		_, e := c.invokeWith(j.fn.node, j.fn, nil, j.args)
+		return e
+	}
+	for tick < len(c.ticks) || micro < len(c.jobs) {
+		for tick < len(c.ticks) {
+			if e := run(c.ticks[tick]); e != nil {
+				return e
+			}
+			tick++
+		}
+		// Drain all Promise jobs (including jobs queued by jobs) before
+		// returning to nextTick. Both queues retain FIFO order.
+		for micro < len(c.jobs) {
+			if e := run(c.jobs[micro]); e != nil {
+				return e
+			}
+			micro++
 		}
 	}
 	return nil

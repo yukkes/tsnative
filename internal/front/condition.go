@@ -25,7 +25,7 @@ func (c *compiler) condition(n *shim.Node) (bool, error) {
 
 func (c *compiler) testCondition(n *shim.Node) (predicate, error) {
 	x := shim.Unwrap(n)
-	if c.stackCaptureMember(x) {
+	if c.stackCaptureMember(x) || c.nodeProcessProperty(x, "nextTick") {
 		return predicate{known: true, truth: true}, nil
 	}
 	switch x.Kind {

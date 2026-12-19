@@ -39,6 +39,17 @@ func (c *compiler) module(src *source, nodes []*shim.Node) (exports, error) {
 	if e := c.enter(nodes, nil); e != nil {
 		return nil, e
 	}
+	if c.nodeCJS {
+		if explicitESModule(src.path) {
+			return nil, c.fail(0, "Node CJS profile does not accept an explicit ES module")
+		}
+		for _, n := range nodes {
+			if n.Kind == shim.Import || n.Kind == shim.Export || shim.Exported(n) {
+				c.esmJobs = true
+				break
+			}
+		}
+	}
 	result, stars := exports{}, exports{}
 	var local []shim.ImportName
 	// Imports and re-exports both schedule dependencies in source order.

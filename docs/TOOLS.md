@@ -117,3 +117,20 @@ outer activation, asynchronous or other unknown frames, custom stack
 formatters, and V8 property reflection are outside this support. Missing
 support is diagnosed rather than silently simulated. This does not change
 the default rejection of debugger statements.
+
+### Confined Node CJS queue
+
+Build with the optional trailing --host=node-cjs flag to enable only the
+implemented Node CJS operations. A direct process.nextTick of a known
+callback captures arguments in source order and runs after the current
+synchronous body, before Promise reactions. A tick scheduled by a Promise
+reaction waits until the current Promise queue is exhausted. The compiler
+expands a bounded known queue into executable Go operations; registration
+in runtime-dependent control, general callbacks, process mutation, event
+loop timers, arbitrary process properties and require are not supplied.
+
+The flag does not allow reusing this queue for ESM: explicit ESM filenames
+are rejected, and a graph with ESM imports or exports cannot schedule
+nextTick. Default builds are unchanged. The limited process capability and
+absence of browser on stock Node are observable through direct presence
+checks only. This is not general Node host compatibility.

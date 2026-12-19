@@ -14,21 +14,31 @@ import (
 
 func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
 func run(args []string, stderr io.Writer) int {
-	ignoreDebugger := len(args) == 5 && args[4] == "--debugger=ignore"
-	if ignoreDebugger {
-		args = args[:4]
-	}
-	if len(args) != 4 || args[0] != "build" || args[2] != "-o" || args[1] == "" || args[3] == "" || strings.HasPrefix(args[1], "-") || strings.HasPrefix(args[3], "-") {
-		fmt.Fprintln(stderr, "usage: tsnative build INPUT -o OUTPUT [--debugger=ignore]")
+	options := front.CompileOptions{KeyAdapter: os.Getenv("TSNATIVE_KEY_ADAPTER")}
+	usage := func() int {
+		fmt.Fprintln(stderr, "usage: tsnative build INPUT -o OUTPUT [--debugger=ignore] [--host=node-cjs]")
 		return 2
 	}
-	if e := compile(args[1], args[3], ignoreDebugger); e != nil {
+	if len(args) < 4 || args[0] != "build" || args[2] != "-o" || args[1] == "" || args[3] == "" || strings.HasPrefix(args[1], "-") || strings.HasPrefix(args[3], "-") {
+		return usage()
+	}
+	for _, flag := range args[4:] {
+		switch {
+		case flag == "--debugger=ignore" && !options.IgnoreDebugger:
+			options.IgnoreDebugger = true
+		case flag == "--host=node-cjs" && !options.NodeCJS:
+			options.NodeCJS = true
+		default:
+			return usage()
+		}
+	}
+	if e := compile(args[1], args[3], options); e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1
 	}
 	return 0
 }
-func compile(path, output string, ignoreDebugger bool) error {
+func compile(path, output string, options front.CompileOptions) error {
 	input, e := filepath.Abs(path)
 	if e != nil {
 		return e
@@ -57,9 +67,7 @@ func compile(path, output string, ignoreDebugger bool) error {
 	if e != nil {
 		return e
 	}
-	p, e := front.CompileWithOptions(path, string(data), front.CompileOptions{
-		KeyAdapter: os.Getenv("TSNATIVE_KEY_ADAPTER"), IgnoreDebugger: ignoreDebugger,
-	})
+	p, e := front.CompileWithOptions(path, string(data), options)
 	if e != nil {
 		return e
 	}
