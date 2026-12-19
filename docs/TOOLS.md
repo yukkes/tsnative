@@ -127,10 +127,19 @@ synchronous body, before Promise reactions. A tick scheduled by a Promise
 reaction waits until the current Promise queue is exhausted. The compiler
 expands a bounded known queue into executable Go operations; registration
 in runtime-dependent control, general callbacks, process mutation, event
-loop timers, arbitrary process properties and require are not supplied.
+loop timers and arbitrary process properties are not supplied.
 
 The flag does not allow reusing this queue for ESM: explicit ESM filenames
 are rejected, and a graph with ESM imports or exports cannot schedule
 nextTick. Default builds are unchanged. The limited process capability and
 absence of browser on stock Node are observable through direct presence
 checks only. This is not general Node host compatibility.
+
+In the CJS profile, the confined built-in loader recognizes direct
+`require("perf_hooks")` and `require("node:perf_hooks")` only. They expose
+the same performance identity, `timeOrigin` and the direct zero-argument
+`now()` method. The clock starts at native command entry and measures
+elapsed monotonic milliseconds. The command does not load a file or an
+npm package; unsupported spellings, escaped require, dynamic arguments,
+other modules, detached methods, full reflection and the timing-entry API
+are diagnosed rather than simulated. This is not a Node module resolver.

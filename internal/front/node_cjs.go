@@ -46,7 +46,7 @@ func (c *compiler) nodeTypeOf(n *shim.Node) (string, bool, error) {
 	case "process":
 		return "object", true, nil
 	case "require":
-		return "", true, c.fail(c.at(x), "unsupported Node CJS host binding require")
+		return "function", true, nil
 	}
 	return "", false, nil
 }

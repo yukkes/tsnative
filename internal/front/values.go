@@ -71,6 +71,7 @@ type value struct {
 	runtimeTag      string
 	scalar          bool
 	regexp          bool
+	nodeHost        nodeHostValue
 }
 type compiler struct {
 	intrinsics      map[ir.Builtin]value
@@ -250,7 +251,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				return value{}, e
 			}
 			_, primitive := c.primitiveTag(v)
-			if v.fields != nil || v.fn != nil || v.class != nil || v.keyAdapter ||
+			if v.fields != nil || v.fn != nil || v.class != nil || v.keyAdapter || v.nodeHost != noNodeHost ||
 				c.runtimeArmDepth > 0 && !primitive {
 				return value{}, c.fail(c.at(node), "unsupported template conversion")
 			}
@@ -323,7 +324,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if v.fields == nil {
+			if v.fields == nil && v.nodeHost == noNodeHost {
 				return c.apply(x, ir.Negate, v), nil
 			}
 		}
@@ -344,7 +345,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if key.fields != nil {
+		if key.fields != nil || key.nodeHost != noNodeHost {
 			break
 		}
 		return c.apply(x, ir.Read, o, key), nil
@@ -514,7 +515,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if o.array && v.fields != nil {
+			if o.array && (v.fields != nil || v.nodeHost != noNodeHost) {
 				break
 			}
 			o.fields[key] = v
@@ -545,7 +546,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if op == shim.In && z.array && a.fields == nil {
+		if op == shim.In && z.array && a.fields == nil && a.nodeHost == noNodeHost {
 			return c.apply(x, ir.HasOwn, z, a), nil
 		}
 		if op == shim.StrictEqual || op == shim.StrictNotEqual {
@@ -582,6 +583,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		case shim.GreaterThanEqual:
 			return c.numberRelation(x, ir.NumberGE, a, z)
 		}
+		if a.nodeHost != noNodeHost || z.nodeHost != noNodeHost {
+			return value{}, c.fail(c.at(x), "unsupported Node perf_hooks coercion")
+		}
 		if op == shim.Multiply && a.fields == nil && z.fields == nil {
 			return c.apply(x, ir.Multiply, a, z), nil
 		}
@@ -603,6 +607,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		}
 		args := x.Arguments()
 		callee := shim.Unwrap(x.Expression())
+		if c.nodeCJS && shim.Named(stripAssertions(callee), "require") && c.global("require") {
+			return c.nodeRequire(x)
+		}
 		if c.nodeProcessProperty(callee, "nextTick") {
 			return c.scheduleNextTick(x)
 		}
@@ -650,10 +657,10 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 				v.isString = true
 				return v, nil
 			}
-			if o.array && shim.Named(callee.Name(), "push") && arg.fields == nil {
+			if o.array && shim.Named(callee.Name(), "push") && arg.fields == nil && arg.nodeHost == noNodeHost {
 				return c.apply(x, ir.Push, o, arg), nil
 			}
-			if o.isString && shim.Named(callee.Name(), "charCodeAt") && arg.fields == nil {
+			if o.isString && shim.Named(callee.Name(), "charCodeAt") && arg.fields == nil && arg.nodeHost == noNodeHost {
 				return c.apply(x, ir.CharCode, o, arg), nil
 			}
 			break
@@ -665,6 +672,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			v, e := c.expr(args[0])
 			if e != nil {
 				return value{}, e
+			}
+			if c.nodeCJS && containsNodeHost(v) {
+				return value{}, c.fail(c.at(x), "unsupported Node perf_hooks serialization")
 			}
 			return c.apply(x, ir.Stringify, v), nil
 		case len(args) == 1 && c.global("Object") && method(x, "Object", "keys"):
@@ -687,6 +697,9 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if o.namespaceCells != nil {
 				return value{}, c.fail(c.at(x), "unsupported clone of a namespace")
 			}
+			if c.nodeCJS && containsNodeHost(o) {
+				return value{}, c.fail(c.at(x), "unsupported clone of Node perf_hooks reference")
+			}
 			cloned := cloneShape(o, map[*int]value{})
 			cloned.id = c.apply(x, ir.Clone, o).id
 			return cloned, nil
@@ -699,7 +712,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if o.fields != nil && k.fields == nil {
+			if o.fields != nil && k.fields == nil && k.nodeHost == noNodeHost {
 				return c.apply(x, ir.HasOwn, o, k), nil
 			}
 		case len(args) == 1 && c.global("Number") && shim.Named(x.Expression(), "Number"):
@@ -707,7 +720,7 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if v.fields == nil {
+			if v.fields == nil && v.nodeHost == noNodeHost {
 				return c.apply(x, ir.ToNumber, v), nil
 			}
 		case len(args) == 1 && c.global("Number") && method(x, "Number", "isNaN"):
@@ -756,7 +769,7 @@ func (c *compiler) arrayLiteral(x *shim.Node) (value, error) {
 			if e != nil {
 				return value{}, e
 			}
-			if v.fields != nil || v.fn != nil {
+			if v.fields != nil || v.fn != nil || v.nodeHost != noNodeHost {
 				return value{}, c.fail(c.at(item), "unsupported nested array element")
 			}
 			c.apply(item, ir.Push, a, v)

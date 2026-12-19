@@ -38,7 +38,7 @@ func (c *compiler) newMap(n *shim.Node) (value, error) {
 	return m, nil
 }
 func mapScalar(v value) bool {
-	return v.fields == nil && v.fn == nil && v.class == nil && !v.keyAdapter
+	return v.fields == nil && v.fn == nil && v.class == nil && !v.keyAdapter && v.nodeHost == noNodeHost
 }
 func (c *compiler) mapCall(n *shim.Node, m value, key string) (value, error) {
 	args, e := c.arguments(n)

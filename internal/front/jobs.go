@@ -15,7 +15,7 @@ func (c *compiler) log(x *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if v.fields != nil || v.fn != nil || v.class != nil || v.keyAdapter {
+		if v.fields != nil || v.fn != nil || v.class != nil || v.keyAdapter || v.nodeHost != noNodeHost {
 			return value{}, c.fail(c.at(arg), "unsupported object display")
 		}
 		out.Args = append(out.Args, v.id)

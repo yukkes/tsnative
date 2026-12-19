@@ -158,6 +158,9 @@ func (c *compiler) construct(n *shim.Node, t *class) (value, error) {
 }
 
 func (c *compiler) member(n *shim.Node, o value) (value, error) {
+	if o.nodeHost != noNodeHost {
+		return c.nodePerfMember(n, o)
+	}
 	key := n.Name().Text()
 	if binding := o.namespaceCells[key]; binding != nil {
 		field := binding.current
@@ -219,6 +222,9 @@ func (c *compiler) methodCall(call, p *shim.Node) (value, error) {
 		o, err = c.expr(target)
 		if err != nil {
 			return value{}, err
+		}
+		if o.nodeHost != noNodeHost {
+			return c.nodePerfCall(call, p, o)
 		}
 		if o.array && shim.Named(p.Name(), "at") && len(call.Arguments()) <= 1 {
 			offset := c.apply(call, ir.Missing)

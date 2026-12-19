@@ -301,7 +301,7 @@ func (c *compiler) increment(x, operand *shim.Node, postfix bool) (value, error)
 	default:
 		return value{}, c.fail(c.at(target), "unsupported increment target")
 	}
-	if current.fields != nil || current.fn != nil {
+	if current.fields != nil || current.fn != nil || current.nodeHost != noNodeHost {
 		return value{}, c.fail(c.at(target), "expected primitive")
 	}
 	before := c.apply(x, ir.ToNumber, current)

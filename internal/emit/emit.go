@@ -39,7 +39,7 @@ func Source(p gir.Program) ([]byte, error) {
 		}
 		branches = branches[:len(branches)-1]
 	}
-	prints, raises := false, false
+	prints, raises, nodePerf := false, false, false
 	for i, v := range p {
 		if (v.Kind == gir.Record || v.Kind == gir.Allocate || v.Kind == gir.Literal || v.Kind == gir.Get) && (objects[v.ID] != nil || values[v.ID] != "") {
 			return nil, fmt.Errorf("duplicate v%d", v.ID)
@@ -205,6 +205,9 @@ func Source(p gir.Program) ([]byte, error) {
 			if defined[v.ID] || !token.IsIdentifier(v.Callee) {
 				return nil, fmt.Errorf("invalid runtime call at %d", v.Origin)
 			}
+			if v.Callee == "NodePerfModule" {
+				nodePerf = true
+			}
 			if v.Callee == "String" {
 				args = []string{strconv.Quote(v.Text)}
 			}
@@ -272,6 +275,9 @@ func Source(p gir.Program) ([]byte, error) {
 	prologue := ""
 	if raises {
 		prologue = "defer rt.ExitOnUncaught()\n"
+	}
+	if nodePerf {
+		prologue += "rt.StartNodePerformance()\n"
 	}
 	return format.Source([]byte(header + "func main(){\n" + prologue + body.String() + "}\n"))
 }

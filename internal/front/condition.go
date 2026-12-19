@@ -59,7 +59,7 @@ func (c *compiler) valueTruth(v value) (bool, bool) {
 	if v.undefined || v.null {
 		return false, true
 	}
-	if v.fields != nil || v.fn != nil || v.class != nil {
+	if v.fields != nil || v.fn != nil || v.class != nil || v.nodeHost != noNodeHost {
 		return true, true
 	}
 	switch op := c.valueOp(v); op.Code {

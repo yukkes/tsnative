@@ -4,6 +4,12 @@ package ir
 type Builtin string
 
 const (
+	NodePerfModule      Builtin = "NodePerfModule"
+	NodePerfObject      Builtin = "NodePerfObject"
+	NodePerfOrigin      Builtin = "NodePerfOrigin"
+	NodePerfNow         Builtin = "NodePerfNow"
+	NodePerfNowFunction Builtin = "NodePerfNowFunction"
+
 	ErrorStack    Builtin = "ErrorStack"
 	RegexpIndex   Builtin = "RegexpIndex"
 	RegexpTest    Builtin = "RegexpTest"
@@ -57,6 +63,12 @@ const (
 )
 
 var arity = map[Builtin]int{
+	NodePerfModule:      0,
+	NodePerfObject:      1,
+	NodePerfOrigin:      1,
+	NodePerfNow:         1,
+	NodePerfNowFunction: 1,
+
 	ErrorStack:    3,
 	RegexpIndex:   1,
 	RegexpTest:    2,

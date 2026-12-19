@@ -72,7 +72,7 @@ func TestNodeCJSNextTickBoundaries(t *testing.T) {
 	}{
 		{"default", "input.ts", "console.log(typeof process);", "unknown name process", nil},
 		{"lexical TDZ", "input.ts", "function f(){ console.log(typeof process); const process={}; } f();", "unknown name process", []string{"--host=node-cjs"}},
-		{"unimplemented require", "input.ts", "console.log(typeof require);", "unsupported Node CJS host binding require", []string{"--host=node-cjs"}},
+		{"unimplemented require builtin", "input.ts", "require('fs');", "unsupported Node CJS built-in specifier", []string{"--host=node-cjs"}},
 		{"unknown name", "input.ts", "console.log(typeof unboundHostName);", "unknown name unboundHostName", []string{"--host=node-cjs"}},
 		{"ambient host", "input.ts", "declare const unboundHostName: any; console.log(typeof unboundHostName);", "unknown name unboundHostName", []string{"--host=node-cjs"}},
 		{"ESM extension", "input.mts", "process.nextTick(()=>console.log('bad'));", "Node CJS profile does not accept an explicit ES module", []string{"--host=node-cjs"}},

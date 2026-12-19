@@ -19,6 +19,16 @@ func (c *compiler) bindConstObject(n *shim.Node, bindings []*shim.Node, init *sh
 	if err != nil {
 		return err
 	}
+	if object.nodeHost == nodePerfModule {
+		if len(bindings) != 1 || !shim.Named(bindings[0].Name(), "performance") {
+			return c.fail(c.at(n), "unsupported Node perf_hooks binding")
+		}
+		if _, reserved := c.names["performance"]; !reserved || c.names["performance"] != nil {
+			return c.fail(c.at(bindings[0]), "duplicate or unreserved performance binding")
+		}
+		c.names["performance"] = &cell{current: c.nodePerformance(bindings[0], object)}
+		return nil
+	}
 	if object.fields == nil || object.array || object.class != nil || object.proto != nil ||
 		object.namespace || object.namespaceCells != nil || object.regexp || object.isMap || object.fn != nil {
 		return c.fail(c.at(init), "expected known plain object in const binding")
