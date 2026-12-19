@@ -46,21 +46,28 @@ func (c *compiler) testCondition(n *shim.Node) (predicate, error) {
 	if e != nil {
 		return predicate{}, e
 	}
+	truth, known := c.valueTruth(v)
+	return predicate{v: v, known: known, truth: truth}, nil
+}
+
+// valueTruth is a proof about an already-evaluated value. Do not
+// walk the expression again: its evaluation may have emitted effects.
+func (c *compiler) valueTruth(v value) (bool, bool) {
 	if v.undefined || v.null {
-		return predicate{known: true}, nil
+		return false, true
 	}
 	if v.fields != nil || v.fn != nil || v.class != nil {
-		return predicate{known: true, truth: true}, nil
+		return true, true
 	}
 	switch op := c.valueOp(v); op.Code {
 	case ir.TrueValue:
-		return predicate{known: true, truth: true}, nil
+		return true, true
 	case ir.FalseValue:
-		return predicate{known: true}, nil
+		return false, true
 	case ir.Text:
-		return predicate{known: true, truth: op.Literal != ""}, nil
+		return op.Literal != "", true
 	}
-	return predicate{v: v}, nil
+	return false, false
 }
 
 // valueOp inspects the emitted definition, not a TypeScript annotation.

@@ -454,15 +454,15 @@ func (c *compiler) expr(n *shim.Node) (value, error) {
 		if e != nil {
 			return value{}, e
 		}
-		if op == shim.And {
-			switch shim.Unwrap(b.Left).Kind {
-			case shim.True:
-				return c.expr(b.Right)
-			case shim.False, shim.Null:
-				return a, nil
-			default:
-				return value{}, c.fail(c.at(x), "unsupported dynamic short circuit")
+		if op == shim.And || op == shim.Or {
+			truth, known := c.valueTruth(a)
+			if !known {
+				return value{}, c.fail(c.at(x), "unsupported dynamic short-circuit value")
 			}
+			if truth == (op == shim.Or) {
+				return a, nil
+			}
+			return c.expr(b.Right)
 		}
 		if op == shim.Nullish {
 			if a.null || a.undefined {
