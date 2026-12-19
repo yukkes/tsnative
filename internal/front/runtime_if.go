@@ -54,6 +54,9 @@ func (c *compiler) checkRuntimeArm(n *shim.Node, writes *[]*cell) error {
 				}
 			}
 		}
+		if c.isKnownArrayPush(x) && c.isBranchExpression(x.Arguments()[0]) {
+			return nil
+		}
 		if directCall(x) && method(x, "console", "log") {
 			for _, arg := range x.Arguments() {
 				if !c.isBranchExpression(arg) {
@@ -62,7 +65,12 @@ func (c *compiler) checkRuntimeArm(n *shim.Node, writes *[]*cell) error {
 			}
 			return nil
 		}
-	case shim.Return, shim.Break, shim.Continue:
+	case shim.Break, shim.Continue:
+		if c.loopDepth > 0 {
+			return nil
+		}
+		return c.fail(c.at(n), "unsupported dynamic branch completion")
+	case shim.Return:
 		return c.fail(c.at(n), "unsupported dynamic branch completion")
 	}
 	return c.fail(c.at(n), "unsupported dynamic branch effect")
@@ -75,6 +83,10 @@ func (c *compiler) isBranchExpression(n *shim.Node) bool {
 		return true
 	case shim.Assertion, shim.TypeOf:
 		return c.isBranchExpression(x.Expression())
+	case shim.Property:
+		return x.QuestionDotToken() == nil && shim.Named(x.Name(), "length") && c.knownArrayName(x.Expression())
+	case shim.Index:
+		return x.QuestionDotToken() == nil && c.knownArrayName(x.Expression()) && c.isBranchExpression(x.AsElementAccessExpression().ArgumentExpression)
 	case shim.Prefix:
 		u := x.AsPrefixUnaryExpression()
 		return (u.Operator == shim.Bang || u.Operator == shim.Minus) && c.isBranchExpression(u.Operand)
@@ -164,7 +176,7 @@ func (c *compiler) ifStatement(n *shim.Node, yield consumer) (completion, error)
 
 func (c *compiler) emitRuntimeArm(n, arm *shim.Node) error {
 	done, e := c.runArm(arm, nil)
-	if e == nil && done.kind != normal {
+	if e == nil && done.kind != normal && done.kind != runtimeTransfer {
 		return c.fail(c.at(n), "unsupported dynamic branch completion")
 	}
 	return e

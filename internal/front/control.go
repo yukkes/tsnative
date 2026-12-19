@@ -11,6 +11,7 @@ const (
 	normal completionKind = iota
 	returned
 	broken
+	runtimeTransfer
 )
 
 type completion struct {
@@ -38,6 +39,8 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 		switch stmt.Kind {
 		case shim.If:
 			done, err = c.ifStatement(stmt, yield)
+		case shim.For:
+			err = c.forStatement(stmt, yield)
 		case shim.Return:
 			if stmt.Expression() == nil {
 				return completion{returned, c.apply(stmt, ir.Missing)}, nil
@@ -48,7 +51,20 @@ func (c *compiler) sequence(stmts []*shim.Node, yield consumer) (completion, err
 			if stmt.AsBreakStatement().Label != nil {
 				return completion{}, c.fail(c.at(stmt), "unsupported labeled break")
 			}
+			if c.loopDepth > 0 {
+				c.p = append(c.p, ir.Break{Span: c.span(c.at(stmt))})
+				return completion{kind: runtimeTransfer}, nil
+			}
 			return completion{kind: broken}, nil
+		case shim.Continue:
+			if stmt.AsContinueStatement().Label != nil {
+				return completion{}, c.fail(c.at(stmt), "unsupported labeled continue")
+			}
+			if c.loopDepth == 0 {
+				return completion{}, c.fail(c.at(stmt), "unsupported continue outside a runtime loop")
+			}
+			c.p = append(c.p, ir.Continue{Span: c.span(c.at(stmt))})
+			return completion{kind: runtimeTransfer}, nil
 		case shim.Try:
 			t := stmt.AsTryStatement()
 			if t.CatchClause != nil || t.FinallyBlock == nil {

@@ -57,6 +57,7 @@ type compiler struct {
 	receiver    *value
 	home        *class
 	staticSuper bool
+	loopDepth   int
 	jobs        []job
 	keyAdapter  string
 	modules     map[string]exports
@@ -89,7 +90,7 @@ func (c *compiler) statement(n *shim.Node) error {
 		return nil
 	}
 	switch n.Kind {
-	case shim.If, shim.Block:
+	case shim.If, shim.Block, shim.For:
 		done, e := c.sequence([]*shim.Node{n}, nil)
 		if e == nil && done.kind != normal {
 			return c.fail(c.at(n), "unsupported abrupt module completion")

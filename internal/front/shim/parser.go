@@ -227,6 +227,7 @@ const (
 	Or       = ast.KindBarBarToken
 	Try      = ast.KindTryStatement
 	ForOf    = ast.KindForOfStatement
+	For      = ast.KindForStatement
 	Yield    = ast.KindYieldExpression
 	Break    = ast.KindBreakStatement
 	Continue = ast.KindContinueStatement
@@ -392,4 +393,18 @@ func StaticMethod(n *Node) bool {
 	}
 	mods := n.ModifierNodes()
 	return len(mods) == 1 && mods[0].Kind == ast.KindStaticKeyword
+}
+
+// ForCounter exposes a single let counter and the loop's three executable regions.
+func ForCounter(n *Node) (name, initial, condition, post, body *Node) {
+	f := n.AsForStatement()
+	if f.Initializer == nil || f.Initializer.Kind != ast.KindVariableDeclarationList ||
+		f.Initializer.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsLet {
+		return
+	}
+	ds := f.Initializer.AsVariableDeclarationList().Declarations.Nodes
+	if len(ds) != 1 || ds[0].Name().Kind != Identifier || ds[0].Initializer() == nil {
+		return
+	}
+	return ds[0].Name(), ds[0].Initializer(), f.Condition, f.Incrementor, f.Statement
 }
